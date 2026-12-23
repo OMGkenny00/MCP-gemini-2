@@ -1,0 +1,68 @@
+name: Extract WaifApp project ZIP
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'waifapp-project.zip'
+      - '.github/workflows/extract-waifapp-zip.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Extract project files
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          archive = Path("waifapp-project.zip")
+          if not archive.is_file():
+              raise SystemExit("waifapp-project.zip was not found.")
+
+          root = Path.cwd().resolve()
+          with ZipFile(archive) as z:
+              entries = z.infolist()
+              for item in entries:
+                  target = (root / item.filename).resolve()
+                  if target == root or root not in target.parents:
+                      if target != root:
+                          raise SystemExit(f"Unsafe archive path: {item.filename}")
+                  if target == root / ".git" or root / ".git" in target.parents:
+                      raise SystemExit(f"Archive attempts to write into .git: {item.filename}")
+              for item in entries:
+                  target = (root / item.filename).resolve()
+                  if item.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with z.open(item) as source, target.open("wb") as dest:
+                          dest.write(source.read())
+              print(f"Extracted {len(entries)} archive entries.")
+          PY
+
+      - name: Remove uploaded ZIP
+        run: rm waifapp-project.zip
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit."
+          else
+            git commit -m "Extract WaifApp project files"
+            git push
+          fi
