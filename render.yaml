@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: perchance-mcp-bridge
+    runtime: docker
+    plan: standard
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    disk:
+      name: bridge-data
+      mountPath: /data
+      sizeGB: 5
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /data
+      - key: BROWSER_PROFILE_DIR
+        value: /data/browser-profile
+      - key: BROWSER_HEADLESS
+        value: "true"
+      - key: MCP_AUTH_TOKEN
+        sync: false
+      - key: IMAGE_SIGNING_SECRET
+        generateValue: true
+      - key: APP_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false

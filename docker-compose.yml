@@ -1,0 +1,18 @@
+services:
+  perchance-mcp-bridge:
+    build: .
+    container_name: perchance-mcp-bridge
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATA_DIR: /data
+      BROWSER_PROFILE_DIR: /data/browser-profile
+      BROWSER_HEADLESS: "true"
+    volumes:
+      - ./data:/data
+    shm_size: "1gb"

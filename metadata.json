@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Perchance MCP Bridge",
+  "description": "Remote MCP server bridge allowing ChatGPT to operate the WaifApp Perchance image generator with exact snapshot prompt assembly, persistent browser sessions, experiment history, and visual image inspection.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
