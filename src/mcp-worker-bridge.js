@@ -158,56 +158,93 @@
     return { activeThreadId: activeThreadId, threads: threads, characters: characters };
   }
 
-  /** Read-only resolution of requested thread/character from existing WaifApp IndexedDB. */
+  /** Read-only resolution of requested thread/character from existing WaifApp IndexedDB.
+   * Never silently falls back to db.threads.toArray()[0].
+   * Always returns authorId matching the resolved thread's characterId.
+   */
   async function resolveThreadAndCharacter(job) {
     var db = global.db;
     if (!db || !db.threads) {
       throw new Error('Existing WaifApp IndexedDB (db.threads) is not available yet.');
     }
 
+    var hasExplicitThread = job.threadId !== null && job.threadId !== undefined && job.threadId !== '';
+    var hasExplicitCharId = job.characterId !== null && job.characterId !== undefined && job.characterId !== '';
+    var hasExplicitCharName = typeof job.characterName === 'string' && job.characterName.trim().length > 0;
     var thread = null;
-    var authorId = null;
 
-    if (job.threadId !== null && job.threadId !== undefined && job.threadId !== '') {
+    if (hasExplicitThread) {
       thread = await db.threads.get(isNaN(Number(job.threadId)) ? job.threadId : Number(job.threadId));
       if (!thread) thread = await db.threads.get(job.threadId);
-    }
-
-    if (!thread && (job.characterId !== null && job.characterId !== undefined || job.characterName)) {
-      var allThreads = (await db.threads.toArray()).filter(Boolean);
-      if (job.characterId !== null && job.characterId !== undefined) {
-        thread = allThreads.find(function (t) { return String(t.characterId) === String(job.characterId); }) || null;
-        authorId = isNaN(Number(job.characterId)) ? job.characterId : Number(job.characterId);
+      if (!thread) {
+        throw new Error('Requested threadId "' + String(job.threadId) + '" was not found in IndexedDB.');
       }
-      if (!thread && job.characterName) {
-        var targetName = String(job.characterName).trim().toLowerCase();
-        var allChars = db.characters ? (await db.characters.toArray()).filter(Boolean) : [];
-        var matchedChar = allChars.find(function (c) { return String(c.name || '').trim().toLowerCase() === targetName; }) || null;
-        if (matchedChar) {
-          authorId = matchedChar.id;
-          thread = allThreads.find(function (t) { return String(t.characterId) === String(matchedChar.id); }) || null;
+      if (hasExplicitCharId && String(thread.characterId) !== String(job.characterId)) {
+        throw new Error(
+          'Requested threadId "' + String(job.threadId) + '" belongs to characterId "' +
+          String(thread.characterId) + '", not requested characterId "' + String(job.characterId) + '".',
+        );
+      }
+      if (hasExplicitCharName && db.characters) {
+        var expectedName = job.characterName.trim().toLowerCase();
+        var charsForCheck = (await db.characters.toArray()).filter(Boolean);
+        var threadChar = charsForCheck.find(function (c) {
+          return String(c.id) === String(thread.characterId);
+        }) || null;
+        if (!threadChar || String(threadChar.name || '').trim().toLowerCase() !== expectedName) {
+          throw new Error(
+            'Requested threadId "' + String(job.threadId) + '" does not match characterName "' +
+            job.characterName.trim() + '".',
+          );
         }
       }
+    } else if (hasExplicitCharId || hasExplicitCharName) {
+      var allThreads = (await db.threads.toArray()).filter(Boolean);
+      if (hasExplicitCharId) {
+        thread = allThreads.find(function (t) {
+          return String(t.characterId) === String(job.characterId);
+        }) || null;
+        if (!thread) {
+          throw new Error('No chat thread found for requested characterId "' + String(job.characterId) + '".');
+        }
+      } else {
+        var targetName = job.characterName.trim().toLowerCase();
+        var allChars = db.characters ? (await db.characters.toArray()).filter(Boolean) : [];
+        var matchedChar = allChars.find(function (c) {
+          return String(c.name || '').trim().toLowerCase() === targetName;
+        }) || null;
+        if (!matchedChar) {
+          throw new Error('Requested characterName "' + job.characterName.trim() + '" was not found in IndexedDB.');
+        }
+        thread = allThreads.find(function (t) {
+          return String(t.characterId) === String(matchedChar.id);
+        }) || null;
+        if (!thread) {
+          throw new Error('No chat thread found for requested character "' + job.characterName.trim() + '".');
+        }
+      }
+    } else if (global.activeThreadId !== undefined && global.activeThreadId !== null && global.activeThreadId !== '') {
+      thread = await db.threads.get(global.activeThreadId);
+      if (!thread) {
+        throw new Error('Active threadId "' + String(global.activeThreadId) + '" was not found in IndexedDB.');
+      }
+    } else {
+      throw new Error('No explicit threadId/character was specified and no active chat thread is open in WaifApp.');
     }
 
-    if (!thread && global.activeThreadId !== undefined && global.activeThreadId !== null) {
-      thread = await db.threads.get(global.activeThreadId);
-    }
-    if (!thread) {
-      var fallbackList = (await db.threads.toArray()).filter(Boolean);
-      thread = fallbackList[0] || null;
-    }
-    if (!thread) {
-      throw new Error('No character chat thread found in IndexedDB. Open or create a chat in WaifApp first.');
+    if (thread.characterId === undefined || thread.characterId === null || thread.characterId === '') {
+      throw new Error('Resolved thread "' + String(thread.id) + '" has no characterId.');
     }
 
     return {
       thread: thread,
-      authorId: authorId !== null ? authorId : thread.characterId,
+      authorId: thread.characterId,
     };
   }
 
-  /** Apply explicit per-request MCP tokens without altering WaifApp's own prompt/policy logic. */
+  /** Append advisory per-request MCP inline tokens without altering WaifApp's own prompt/policy logic.
+   * Note: chat settings may take precedence over these tokens; warnings are returned with the assembled request.
+   */
   function buildCorePromptWithTokens(job) {
     var parts = [String(job.prompt || '').trim()];
     if (job.seed !== null && job.seed !== undefined && job.seed !== '') {
@@ -328,6 +365,11 @@
         throw new Error('waPreviewImageRequest() returned no options.');
       }
 
+      // Coordinate with normal chat generations via existing WaifApp gate helper when present.
+      if (typeof global.__waWaitForImageSlot === 'function') {
+        await global.__waWaitForImageSlot(20000);
+      }
+
       // Mount iframeHtml matching src/image-config.js:1193 so Perchance renders & resolves onFinishPromise.
       var pluginJob = r.textToImagePlugin({
         ...request.options,
@@ -353,7 +395,13 @@
         throw new Error('Perchance resolved without image canvas or dataUrl.');
       }
 
-      var targetUpscale = job.upscale === 2 ? 2 : request.upscale === 2 ? 2 : 1;
+      // Respect explicit upscale=1 or upscale=2; only fall back to chat config when unspecified.
+      var targetUpscale =
+        job.upscale === 1 || job.upscale === 2
+          ? job.upscale
+          : request.upscale === 2
+            ? 2
+            : 1;
       var outputCanvas = result.canvas;
       if (
         outputCanvas &&
@@ -611,14 +659,22 @@
     row.appendChild(enableBtn);
     row.appendChild(clearBtn);
 
+    var privacyNotice = doc.createElement('div');
+    privacyNotice.id = 'waMcpPrivacyNotice';
+    privacyNotice.textContent =
+      'Prompts, generated images, and thread/character names are sent to your relay URL. Token stays in this browser.';
+    privacyNotice.style.cssText =
+      'font-size:10px;line-height:1.35;color:#cbd5e1;background:#1e293b;border:1px solid #334155;padding:6px 8px;border-radius:4px;';
+
     var lastJob = doc.createElement('div');
     lastJob.style.cssText = 'font-family:monospace;font-size:10px;color:#94a3b8;word-break:break-word;';
 
     var errorText = doc.createElement('div');
     errorText.style.cssText = 'font-size:10px;color:#fda4af;background:#4c0519;padding:5px 7px;border-radius:4px;display:none;word-break:break-word;';
 
+    // Keep host inside the viewport so Perchance's IntersectionObserver/getBoundingClientRect loads the embed.
     var iframeHost = doc.createElement('div');
-    iframeHost.style.cssText = 'position:fixed;left:-9999px;top:0;width:360px;height:540px;opacity:0.01;pointer-events:none;overflow:hidden;';
+    iframeHost.style.cssText = 'position:fixed;left:0;top:0;width:360px;height:540px;opacity:0.01;pointer-events:none;overflow:hidden;';
 
     panel.appendChild(header);
     panel.appendChild(statusText);
@@ -626,6 +682,7 @@
     panel.appendChild(tokenInput);
     panel.appendChild(labelInput);
     panel.appendChild(row);
+    panel.appendChild(privacyNotice);
     panel.appendChild(lastJob);
     panel.appendChild(errorText);
 

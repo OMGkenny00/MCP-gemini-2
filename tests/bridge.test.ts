@@ -598,6 +598,91 @@ describe('T0: Phase 1 Browser-as-Worker Relay & Token Separation', () => {
     });
     assert.equal(pollEmpty.status, 204);
 
+    // Worker-token ownership enforcement: mint a second pwk_ token and verify it cannot hijack
+    // Token 1's workerId or submit results/errors for Token 1's dispatched jobs.
+    const w2Resp = await jsonFetch(`${baseUrl}/api/auth/worker-tokens`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sessionToken}` },
+      body: { label: 'Android Attacker T0' },
+    });
+    assert.equal(w2Resp.status, 201);
+    const w2Body = (await w2Resp.json()) as { rawToken: string; key: { id: string } };
+    const attackerToken = w2Body.rawToken;
+    const attackerKeyId = w2Body.key.id;
+
+    // Cross-token heartbeat with victim workerId -> 403
+    const hijackHb = await jsonFetch(`${baseUrl}/api/worker/heartbeat`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${attackerToken}` },
+      body: { workerId: 'android_test_1' },
+    });
+    assert.equal(hijackHb.status, 403);
+
+    // Cross-token poll with victim workerId -> 403
+    const hijackPoll = await fetch(`${baseUrl}/api/worker/poll?workerId=android_test_1&waitMs=1000`, {
+      headers: { Authorization: `Bearer ${attackerToken}` },
+    });
+    assert.equal(hijackPoll.status, 403);
+
+    // Spoofing another token's wrk_ keyId as workerId -> 403
+    const spoofKeyId = await jsonFetch(`${baseUrl}/api/worker/heartbeat`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${workerToken}` },
+      body: { workerId: attackerKeyId },
+    });
+    assert.equal(spoofKeyId.status, 403);
+
+    // Dispatch a legitimate job to Token 1 (android_test_1)
+    const ownedJobResp = await mcpCall('tools/call', {
+      name: 'generate_image',
+      arguments: { prompt: 'ownership check job', wait_for_result: false },
+    });
+    const ownedJobId = (JSON.parse(ownedJobResp.result!.content![0].text!) as { id: string }).id;
+    const ownedPoll = await fetch(`${baseUrl}/api/worker/poll?workerId=android_test_1&waitMs=2000`, {
+      headers: { Authorization: `Bearer ${workerToken}` },
+    });
+    assert.equal(ownedPoll.status, 200);
+
+    // Attacker tries result upload with victim workerId -> 403
+    const hijackResultSpoof = await jsonFetch(`${baseUrl}/api/worker/jobs/${ownedJobId}/result`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${attackerToken}` },
+      body: { workerId: 'android_test_1', imageDataUrl: TEST_PNG_DATA_URL },
+    });
+    assert.equal(hijackResultSpoof.status, 403);
+
+    // Attacker tries result upload omitting workerId -> 403
+    const hijackResultNoId = await jsonFetch(`${baseUrl}/api/worker/jobs/${ownedJobId}/result`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${attackerToken}` },
+      body: { imageDataUrl: TEST_PNG_DATA_URL },
+    });
+    assert.equal(hijackResultNoId.status, 403);
+
+    // Attacker tries result upload with its own workerId -> 403
+    const hijackResultOwnId = await jsonFetch(`${baseUrl}/api/worker/jobs/${ownedJobId}/result`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${attackerToken}` },
+      body: { workerId: 'android_attacker_1', imageDataUrl: TEST_PNG_DATA_URL },
+    });
+    assert.equal(hijackResultOwnId.status, 403);
+
+    // Attacker tries error report on Token 1's job -> 403
+    const hijackError = await jsonFetch(`${baseUrl}/api/worker/jobs/${ownedJobId}/error`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${attackerToken}` },
+      body: { workerId: 'android_attacker_1', errorCode: 'SPOOF', error: 'nope' },
+    });
+    assert.equal(hijackError.status, 403);
+
+    // Legitimate owner Token 1 can still complete the job -> 200
+    const legitComplete = await jsonFetch(`${baseUrl}/api/worker/jobs/${ownedJobId}/result`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${workerToken}` },
+      body: { workerId: 'android_test_1', imageDataUrl: TEST_PNG_DATA_URL, seed: '123', resolution: '512x768' },
+    });
+    assert.equal(legitComplete.status, 200);
+
     // Revoking worker token blocks further heartbeats
     const rev = await jsonFetch(`${baseUrl}/api/auth/worker-tokens/${workerTokenId}`, {
       method: 'DELETE',
@@ -614,17 +699,32 @@ describe('T0: Phase 1 Browser-as-Worker Relay & Token Separation', () => {
 });
 
 describe('T1: Standalone Browser Bridge Script Contract Simulation (NOT a real Perchance image)', () => {
-  it('passes node --check syntax validation', () => {
+  it('passes node --check syntax validation and rejects off-screen -9999px positioning', () => {
     const scriptPath = path.resolve(process.cwd(), 'src', 'mcp-worker-bridge.js');
     execFileSync(process.execPath, ['--check', scriptPath], { stdio: 'pipe' });
+    const raw = fs.readFileSync(scriptPath, 'utf8');
+    assert.doesNotMatch(raw, /left\s*:\s*-9999px/i, 'iframeHost must not be positioned off-screen at left:-9999px');
+    assert.match(
+      raw,
+      /position:fixed;left:0;top:0;width:360px;height:540px;opacity:0\.01;pointer-events:none;overflow:hidden;/,
+      'iframeHost must keep exact in-viewport positioning for Perchance IntersectionObserver',
+    );
   });
 
-  it('calls waPreviewImageRequest, mounts iframeHtml, applies upscale(2), deduplicates jobId, and never retries on error', async () => {
+  it('calls __waWaitForImageSlot(20000), waPreviewImageRequest, mounts iframeHtml inside viewport, enforces strict thread selection, respects explicit upscale=1, shows privacy disclosure, deduplicates jobId, and never retries on error', async () => {
     const scriptPath = path.resolve(process.cwd(), 'src', 'mcp-worker-bridge.js');
     const code = fs.readFileSync(scriptPath, 'utf8');
 
     const storage = new Map<string, string>();
-    const elements: Array<{ tag: string; innerHTML: string; style: Record<string, string>; children: unknown[]; appendChild: (c: unknown) => unknown }> = [];
+    const elements: Array<{
+      tag: string;
+      id: string;
+      textContent: string;
+      innerHTML: string;
+      style: Record<string, string>;
+      children: unknown[];
+      appendChild: (c: unknown) => unknown;
+    }> = [];
     const makeEl = (tag: string) => {
       const el = {
         tag,
@@ -648,9 +748,13 @@ describe('T1: Standalone Browser Bridge Script Contract Simulation (NOT a real P
     };
 
     const postedUrls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const callOrder: string[] = [];
+    let waitSlotArg: number | null = null;
     let pluginCallCount = 0;
     let previewCallCount = 0;
+    let lastPreviewAuthorId: number | null = null;
     let upscaleFactor: number | null = null;
+    let chatDefaultUpscale: 1 | 2 = 1;
     let shouldFailPlugin = false;
 
     const sandbox: Record<string, unknown> = {
@@ -677,16 +781,31 @@ describe('T1: Standalone Browser Bridge Script Contract Simulation (NOT a real P
       activeThreadId: 7,
       db: {
         characters: {
-          toArray: async () => [{ id: 10, name: 'Elena' }],
+          toArray: async () => [
+            { id: 10, name: 'Elena' },
+            { id: 20, name: 'Mira' },
+          ],
         },
         threads: {
-          get: async (id: number | string) =>
-            String(id) === '7' ? { id: 7, characterId: 10, name: 'Main Chat' } : undefined,
-          toArray: async () => [{ id: 7, characterId: 10, name: 'Main Chat' }],
+          get: async (id: number | string) => {
+            if (String(id) === '7') return { id: 7, characterId: 10, name: 'Main Chat' };
+            if (String(id) === '8') return { id: 8, characterId: 20, name: 'Mira Chat' };
+            return undefined;
+          },
+          toArray: async () => [
+            { id: 7, characterId: 10, name: 'Main Chat' },
+            { id: 8, characterId: 20, name: 'Mira Chat' },
+          ],
         },
+      },
+      __waWaitForImageSlot: async (maxWaitMs: number) => {
+        waitSlotArg = maxWaitMs;
+        callOrder.push('waitSlot');
       },
       waPreviewImageRequest: async (thread: { id: number }, corePrompt: string, authorId: number) => {
         previewCallCount++;
+        lastPreviewAuthorId = authorId;
+        callOrder.push('preview');
         return {
           options: {
             prompt: `LOCKED_PREFIX ${corePrompt}`,
@@ -696,7 +815,7 @@ describe('T1: Standalone Browser Bridge Script Contract Simulation (NOT a real P
             resolution: '512x768',
             removeBackground: false,
           },
-          upscale: 1,
+          upscale: chatDefaultUpscale,
           warnings: ['simulated-warning'],
           _meta: { threadId: thread.id, authorId },
         };
@@ -704,6 +823,7 @@ describe('T1: Standalone Browser Bridge Script Contract Simulation (NOT a real P
       root: {
         textToImagePlugin: (opts: Record<string, unknown>) => {
           pluginCallCount++;
+          callOrder.push('plugin');
           if (shouldFailPlugin) {
             return {
               iframeHtml: '<iframe data-fail="1"></iframe>',
@@ -745,6 +865,7 @@ describe('T1: Standalone Browser Bridge Script Contract Simulation (NOT a real P
     const handle = sandbox.waMcpWorkerBridge as {
       configure: (opts: { relayUrl: string; deviceToken: string }) => void;
       executeJobForTest: (job: Record<string, unknown>) => Promise<void>;
+      resolveThreadAndCharacter: (job: Record<string, unknown>) => Promise<{ thread: { id: number; characterId: number }; authorId: number }>;
     };
     handle.configure({ relayUrl: 'https://relay.example.com', deviceToken: 'pwk_test_only_token' });
 
@@ -753,10 +874,55 @@ describe('T1: Standalone Browser Bridge Script Contract Simulation (NOT a real P
     assert.match(savedRaw, /https:\/\/relay\.example\.com/);
     assert.match(savedRaw, /pwk_test_only_token/);
 
-    // Execute successful job with upscale: 2
-    const iframeHost = elements.find((e) => e.style.cssText.includes('left:-9999px'));
-    assert.ok(iframeHost, 'Expected hidden iframeHost container');
+    // Confirm visible privacy disclosure in worker panel
+    const privacyEl = elements.find((e) => e.id === 'waMcpPrivacyNotice');
+    assert.ok(privacyEl, 'Expected visible privacy disclosure element');
+    assert.equal(
+      privacyEl!.textContent,
+      'Prompts, generated images, and thread/character names are sent to your relay URL. Token stays in this browser.',
+    );
 
+    // Confirm iframeHost is positioned inside viewport (never left:-9999px)
+    const iframeHost = elements.find(
+      (e) =>
+        e.style.cssText.includes('position:fixed;') &&
+        e.style.cssText.includes('left:0;') &&
+        e.style.cssText.includes('opacity:0.01;') &&
+        e.style.cssText.includes('pointer-events:none;'),
+    );
+    assert.ok(iframeHost, 'Expected in-viewport iframeHost container');
+    assert.equal(iframeHost!.style.cssText.includes('-9999'), false);
+
+    // Strict thread selection regression tests (no silent fallback to db.threads.toArray()[0])
+    await assert.rejects(
+      () => handle.resolveThreadAndCharacter({ threadId: 999 }),
+      /not found/i,
+    );
+    await assert.rejects(
+      () => handle.resolveThreadAndCharacter({ characterName: 'NonExistent' }),
+      /not found/i,
+    );
+    await assert.rejects(
+      () => handle.resolveThreadAndCharacter({ threadId: 7, characterId: 20 }),
+      /belongs to characterId/i,
+    );
+    await assert.rejects(
+      () => handle.resolveThreadAndCharacter({ threadId: 7, characterName: 'Mira' }),
+      /does not match characterName/i,
+    );
+    const resolvedMira = await handle.resolveThreadAndCharacter({ characterName: 'Mira' });
+    assert.equal(resolvedMira.thread.id, 8);
+    assert.equal(resolvedMira.authorId, 20);
+
+    // No explicit thread and no activeThreadId must throw instead of silently grabbing threads[0]
+    sandbox.activeThreadId = null;
+    await assert.rejects(
+      () => handle.resolveThreadAndCharacter({ prompt: 'missing context' }),
+      /No explicit threadId\/character/i,
+    );
+    sandbox.activeThreadId = 7;
+
+    // 1. Execute successful job with explicit upscale: 2 & verify __waWaitForImageSlot(20000) order
     await handle.executeJobForTest({
       jobId: 'job_sim_1',
       prompt: 'standing pose',
@@ -768,6 +934,9 @@ describe('T1: Standalone Browser Bridge Script Contract Simulation (NOT a real P
       timeoutMs: 30000,
     });
 
+    assert.equal(waitSlotArg, 20000);
+    assert.deepEqual(callOrder, ['preview', 'waitSlot', 'plugin']);
+    assert.equal(lastPreviewAuthorId, 10);
     assert.equal(previewCallCount, 1);
     assert.equal(pluginCallCount, 1);
     assert.equal(upscaleFactor, 2);
@@ -779,17 +948,42 @@ describe('T1: Standalone Browser Bridge Script Contract Simulation (NOT a real P
     assert.equal(resultPost!.body.upscale, 2);
     assert.equal(iframeHost!.innerHTML, '', 'Expected iframeHost cleared after completion');
 
+    // 2. Explicit upscale: 1 MUST override chat's configured upscale: 2
+    chatDefaultUpscale = 2;
+    await handle.executeJobForTest({
+      jobId: 'job_sim_upscale1',
+      prompt: 'native 1x request',
+      characterName: 'Elena',
+      upscale: 1,
+      timeoutMs: 30000,
+    });
+    assert.equal(upscaleFactor, 1);
+    const up1Post = postedUrls.find((p) => p.url.endsWith('/api/worker/jobs/job_sim_upscale1/result'));
+    assert.ok(up1Post, 'Expected upscale=1 result upload POST');
+    assert.equal(up1Post!.body.width, 512);
+    assert.equal(up1Post!.body.height, 768);
+    assert.equal(up1Post!.body.upscale, 1);
+
+    // 3. Omitting upscale falls back to chat's configured upscale: 2
+    await handle.executeJobForTest({
+      jobId: 'job_sim_upscale_default',
+      prompt: 'fallback upscale request',
+      characterName: 'Elena',
+      timeoutMs: 30000,
+    });
+    assert.equal(upscaleFactor, 2);
+
     // Duplicate jobId is ignored without calling plugin again
+    const callsBeforeDup = pluginCallCount;
     await handle.executeJobForTest({ jobId: 'job_sim_1', prompt: 'duplicate' });
-    assert.equal(pluginCallCount, 1);
+    assert.equal(pluginCallCount, callsBeforeDup);
 
     // Failed generation reports error once and performs ZERO retries
     shouldFailPlugin = true;
     await handle.executeJobForTest({ jobId: 'job_sim_fail', prompt: 'will fail' });
-    assert.equal(pluginCallCount, 2);
+    assert.equal(pluginCallCount, callsBeforeDup + 1);
     const errPost = postedUrls.find((p) => p.url.endsWith('/api/worker/jobs/job_sim_fail/error'));
     assert.ok(errPost, 'Expected error report POST');
     assert.match(String(errPost!.body.error), /Simulated Perchance error/);
   });
 });
-

@@ -27,7 +27,7 @@ import {
   parseWaifappTemplateV2,
 } from './server/waifappAssembler.ts';
 import { loadWaifappSnapshot } from './server/waifappLoader.ts';
-import { WorkerRelay } from './server/workerRelay.ts';
+import { WorkerAuthError, WorkerRelay } from './server/workerRelay.ts';
 
 const BRIDGE_VERSION = '1.0.0';
 const STARTED_AT = Date.now();
@@ -373,14 +373,31 @@ export function createBridgeApp(opts?: {
       return;
     }
     const workerAuth = (req as Request & { workerAuth?: { keyId: string; label: string } }).workerAuth!;
-    const status = workerRelay.recordHeartbeat(workerAuth, parsed.data);
-    res.json({ ok: true, worker: status });
+    const bound = security.verifyAndBindWorkerId(workerAuth.keyId, parsed.data.workerId);
+    if (!bound.ok) {
+      res.status(403).json({ error: bound.error, code: 'WORKER_OWNERSHIP_DENIED' });
+      return;
+    }
+    try {
+      const status = workerRelay.recordHeartbeat(workerAuth, { ...parsed.data, workerId: bound.workerId });
+      res.json({ ok: true, worker: status });
+    } catch (err) {
+      if (err instanceof WorkerAuthError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Heartbeat rejected.' });
+    }
   });
 
   workerRouter.get('/poll', async (req: Request, res: Response) => {
     const workerAuth = (req as Request & { workerAuth?: { keyId: string; label: string } }).workerAuth!;
-    const rawWorkerId = typeof req.query.workerId === 'string' ? req.query.workerId.trim() : workerAuth.keyId;
-    const workerId = rawWorkerId.slice(0, 64) || workerAuth.keyId;
+    const rawWorkerId = typeof req.query.workerId === 'string' ? req.query.workerId.trim() : '';
+    const bound = security.verifyAndBindWorkerId(workerAuth.keyId, rawWorkerId || null);
+    if (!bound.ok) {
+      res.status(403).json({ error: bound.error, code: 'WORKER_OWNERSHIP_DENIED' });
+      return;
+    }
     const waitMs = Math.min(30_000, Math.max(1_000, Number(req.query.waitMs || 20_000) || 20_000));
 
     const ac = new AbortController();
@@ -390,13 +407,19 @@ export function createBridgeApp(opts?: {
     res.on('close', onClose);
 
     try {
-      const job = await workerRelay.pollNextJob(workerId, waitMs, ac.signal);
+      const job = await workerRelay.pollNextJob(workerAuth, bound.workerId, waitMs, ac.signal);
       if (ac.signal.aborted || res.writableEnded) return;
       if (!job) {
         res.status(204).end();
         return;
       }
       res.json({ job });
+    } catch (err) {
+      if (err instanceof WorkerAuthError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      res.status(500).json({ error: 'Worker poll error.' });
     } finally {
       res.off('close', onClose);
     }
@@ -414,11 +437,22 @@ export function createBridgeApp(opts?: {
       return;
     }
     const workerAuth = (req as Request & { workerAuth?: { keyId: string; label: string } }).workerAuth!;
-    const workerId = (parsed.data.workerId || workerAuth.keyId).slice(0, 64);
+    const suppliedWorkerId = parsed.data.workerId?.trim() || null;
+    if (suppliedWorkerId) {
+      const bound = security.verifyAndBindWorkerId(workerAuth.keyId, suppliedWorkerId);
+      if (!bound.ok) {
+        res.status(403).json({ error: bound.error, code: 'WORKER_OWNERSHIP_DENIED' });
+        return;
+      }
+    }
     try {
-      const job = workerRelay.completeJob(jobId, workerId, parsed.data);
+      const job = workerRelay.completeJob(jobId, workerAuth, suppliedWorkerId, parsed.data);
       res.json({ ok: true, jobId: job.id, status: job.status, imageId: job.imageId });
     } catch (err) {
+      if (err instanceof WorkerAuthError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
       const message = err instanceof Error ? err.message : 'Could not record worker result.';
       res.status(message === 'Job not found.' ? 404 : 400).json({ error: message });
     }
@@ -436,11 +470,28 @@ export function createBridgeApp(opts?: {
       return;
     }
     const workerAuth = (req as Request & { workerAuth?: { keyId: string; label: string } }).workerAuth!;
-    const workerId = (parsed.data.workerId || workerAuth.keyId).slice(0, 64);
+    const suppliedWorkerId = parsed.data.workerId?.trim() || null;
+    if (suppliedWorkerId) {
+      const bound = security.verifyAndBindWorkerId(workerAuth.keyId, suppliedWorkerId);
+      if (!bound.ok) {
+        res.status(403).json({ error: bound.error, code: 'WORKER_OWNERSHIP_DENIED' });
+        return;
+      }
+    }
     try {
-      const job = workerRelay.failJob(jobId, workerId, parsed.data.errorCode, parsed.data.error);
+      const job = workerRelay.failJob(
+        jobId,
+        workerAuth,
+        suppliedWorkerId,
+        parsed.data.errorCode,
+        parsed.data.error,
+      );
       res.json({ ok: true, jobId: job.id, status: job.status });
     } catch (err) {
+      if (err instanceof WorkerAuthError) {
+        res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
       const message = err instanceof Error ? err.message : 'Could not record worker error.';
       res.status(message === 'Job not found.' ? 404 : 400).json({ error: message });
     }

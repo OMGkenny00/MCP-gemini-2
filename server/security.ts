@@ -19,6 +19,7 @@ interface PersistedAuthFile {
   adminClaimedAt: string | null;
   apiKeys: StoredApiKey[];
   workerTokens: StoredApiKey[];
+  workerBindings: Record<string, string>; // workerId -> owning token keyId
 }
 
 interface ActiveSession {
@@ -54,7 +55,7 @@ export class SecurityManager {
 
   private loadAuthFile(): PersistedAuthFile {
     if (!fs.existsSync(this.authFilePath)) {
-      return { adminPasscodeHash: null, adminClaimedAt: null, apiKeys: [], workerTokens: [] };
+      return { adminPasscodeHash: null, adminClaimedAt: null, apiKeys: [], workerTokens: [], workerBindings: {} };
     }
     try {
       const parsed = JSON.parse(fs.readFileSync(this.authFilePath, 'utf8')) as Partial<PersistedAuthFile>;
@@ -63,9 +64,13 @@ export class SecurityManager {
         adminClaimedAt: typeof parsed.adminClaimedAt === 'string' ? parsed.adminClaimedAt : null,
         apiKeys: Array.isArray(parsed.apiKeys) ? parsed.apiKeys : [],
         workerTokens: Array.isArray(parsed.workerTokens) ? parsed.workerTokens : [],
+        workerBindings:
+          parsed.workerBindings && typeof parsed.workerBindings === 'object' && !Array.isArray(parsed.workerBindings)
+            ? parsed.workerBindings
+            : {},
       };
     } catch {
-      return { adminPasscodeHash: null, adminClaimedAt: null, apiKeys: [], workerTokens: [] };
+      return { adminPasscodeHash: null, adminClaimedAt: null, apiKeys: [], workerTokens: [], workerBindings: {} };
     }
   }
 
@@ -298,6 +303,34 @@ export class SecurityManager {
       }
     }
     return null;
+  }
+
+  /** Verify and persistently bind a workerId to its owning pwk_ token keyId.
+   * Rejects attempts by one pwk_ token to use a workerId owned by another token or spoof another keyId.
+   */
+  public verifyAndBindWorkerId(
+    keyId: string,
+    suppliedWorkerId?: string | null,
+  ): { ok: true; workerId: string } | { ok: false; error: string } {
+    const trimmed = typeof suppliedWorkerId === 'string' ? suppliedWorkerId.trim() : '';
+    if (!trimmed) {
+      return { ok: true, workerId: keyId };
+    }
+    if (!/^[a-zA-Z0-9._:-]{1,64}$/.test(trimmed)) {
+      return { ok: false, error: 'Invalid workerId format.' };
+    }
+    if (trimmed.startsWith('wrk_') && trimmed !== keyId) {
+      return { ok: false, error: 'Supplied workerId does not belong to this device token.' };
+    }
+    const existingOwner = this.persisted.workerBindings[trimmed];
+    if (existingOwner && existingOwner !== keyId) {
+      return { ok: false, error: 'This workerId is already bound to a different device token.' };
+    }
+    if (!existingOwner) {
+      this.persisted.workerBindings[trimmed] = keyId;
+      this.saveAuthFile();
+    }
+    return { ok: true, workerId: trimmed };
   }
 
   public requireWorkerAuth = (req: Request, res: Response, next: NextFunction): void => {

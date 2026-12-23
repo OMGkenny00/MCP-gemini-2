@@ -107,7 +107,7 @@ export function createBridgeMcpServer(deps: McpDeps): McpServer {
   // 1. generate_image
   server.tool(
     'generate_image',
-    'Generate a single image through the actual Perchance WaifApp generator. Returns the actual base64 image content block (for direct visual inspection by the assistant), a signed HTTPS URL, and the exact assembled prompt, seed, resolution, guidanceScale, and warnings. Never invents quality scores.',
+    'Generate a single image through the actual Perchance WaifApp generator. Returns the actual base64 image content block (for direct visual inspection by the assistant), a signed HTTPS URL, and the exact assembled prompt, seed, resolution, guidanceScale, and warnings. In worker_relay mode, seed, guidance_scale, resolution, and remove_background tokens are advisory where the chat settings in the open WaifApp tab take precedence; warnings and actual applied values are returned. Never invents quality scores.',
     {
       prompt: z.string().min(1).max(6000).describe('Desired scene/pose prompt (may include WaifApp inline tokens like (seed:::12345) or (guidanceScale:::12)).'),
       experiment_tag: z.string().max(100).optional(),
@@ -117,13 +117,13 @@ export function createBridgeMcpServer(deps: McpDeps): McpServer {
       prefix: z.string().max(1500).optional(),
       suffix: z.string().max(1500).optional(),
       negative_prompt: z.string().max(2000).optional().describe('Preserved for snapshot compatibility (note: current FLUX backend ignores negativePrompt).'),
-      seed: z.number().int().min(-1).max(4294967295).optional().describe('Use -1 for random, 0 (sent as string "0"), or 1..4294967295. Canonical test seeds: 295839067, 1234567, 4242424.'),
-      guidance_scale: z.number().int().min(1).max(30).optional().describe('Explicit guidance overrides implicit floors (default 7, anatomyGuard floor 12, close-up floor 15).'),
+      seed: z.number().int().min(-1).max(4294967295).optional().describe('Use -1 for random, 0 (sent as string "0"), or 1..4294967295. In worker_relay mode this is advisory where chat settings take precedence; warnings and actual seed are returned.'),
+      guidance_scale: z.number().int().min(1).max(30).optional().describe('Explicit guidance overrides implicit floors (default 7, anatomyGuard floor 12, close-up floor 15). In worker_relay mode this is advisory where chat settings take precedence; warnings and actual guidanceScale are returned.'),
       orientation: z.enum(['auto', 'portrait-default', 'portrait', 'landscape']).optional(),
-      resolution: z.string().max(32).optional().describe('WaifApp supports 512x768 or 768x512 only. Square resolutions normalize to 512x768 with warning.'),
+      resolution: z.string().max(32).optional().describe('WaifApp supports 512x768 or 768x512 only. Square resolutions normalize to 512x768 with warning. In worker_relay mode this is advisory where chat settings take precedence.'),
       enhancement: z.enum(['none', 'hdr', 'soft', 'sharp', 'bokeh', 'glow', 'contrast', 'vibrant', 'grain', 'detailed']).optional(),
-      upscale: z.union([z.literal(1), z.literal(2)]).optional(),
-      remove_background: z.boolean().optional(),
+      upscale: z.union([z.literal(1), z.literal(2)]).optional().describe('Explicit 1 or 2 overrides chat upscale; omit to fall back to the chat configured upscale.'),
+      remove_background: z.boolean().optional().describe('In worker_relay mode this token is advisory where chat settings take precedence; warnings and actual setting are returned.'),
       anatomy_guard: z.boolean().optional(),
       hand_fix_wording: z.boolean().optional().describe('Adds the deform-retry ladder hand-fix wording from src/pose-library/SPEC.md.'),
       pose_ref_text: z.string().max(1000).optional(),
@@ -189,7 +189,7 @@ export function createBridgeMcpServer(deps: McpDeps): McpServer {
   // 2. generate_variations
   server.tool(
     'generate_variations',
-    'Generate multiple variations (1-8) through Perchance to compare seeds, guidance scales, presets, prompt rewrites, or portrait vs landscape framing.',
+    'Generate multiple variations (1-8) through Perchance to compare seeds, guidance scales, presets, prompt rewrites, or portrait vs landscape framing. In worker_relay mode, seed, guidance, resolution, and removeBackground tokens are advisory where chat settings take precedence; warnings and actual applied values are returned.',
     {
       prompt: z.string().min(1).max(6000),
       count: z.number().int().min(1).max(8).default(3),

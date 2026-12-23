@@ -83,13 +83,19 @@ Use this architecture when your Perchance generator runs in an open browser tab 
    - Under **MCP & Access -> Browser Worker Device Tokens**, mint a `pwk_...` device token (shown once).
    - Open your live Perchance generator tab on Android, tap **`MCP: disabled`**, paste your relay HTTPS URL and `pwk_...` token, and tap **Enable Bridge**. Both stay strictly in browser `localStorage` (`waMcpWorkerBridgeConfigV1`).
    - Confirm **`MCP: connected`** and check `list_connected_workers` via ChatGPT MCP to see your synced IndexedDB characters/threads.
-4. **Quota protection:** `worker_relay` runs strictly one job at a time (serial queue), deduplicates repeat requests via `idempotency_key`, and enforces `maxAttempts: 1` (**zero silent retries**).
+4. **Quota protection, advisory tokens & privacy:**
+   - `worker_relay` runs strictly one job at a time (serial queue), coordinates with normal chat generations via `window.__waWaitForImageSlot(20000)` when available, deduplicates repeat requests via `idempotency_key`, and enforces `maxAttempts: 1` (**zero silent retries**).
+   - The bridge mounts Perchance's plugin iframe inside the viewport (`position:fixed;left:0;top:0;width:360px;height:540px;opacity:0.01;pointer-events:none;overflow:hidden;`) so Perchance's `IntersectionObserver`/`getBoundingClientRect` check loads the embed instead of timing out.
+   - Thread selection never silently falls back to `db.threads.toArray()[0]`; missing or mismatched `threadId`/`characterId`/`characterName` returns a clear error, and `authorId` always matches the resolved thread's `characterId`.
+   - `seed`, `guidanceScale`, `resolution`, and `removeBackground` inline tokens are **advisory** where chat settings take precedence; warnings and actual applied values are returned with the job result. Explicit `upscale: 1` or `2` is respected, falling back to the chat's configured upscale only when omitted.
+   - The worker panel displays a visible privacy disclosure: *"Prompts, generated images, and thread/character names are sent to your relay URL. Token stays in this browser."*
+   - Each `pwk_...` device token is persistently bound to its `workerId`(s) in `auth.json` and checked on heartbeat, polling, result upload, and error reporting. Cross-token `workerId` reuse or job submission returns HTTP `403`.
 
 ### Verification Honesty Matrix
 
-- **T0 (Relay & Auth):** Automated tests verify `pwk_...` vs `pmcp_...` separation, CORS/Bearer auth, `WORKER_OFFLINE`, heartbeat sync, `idempotency_key` dedupe, zero silent retry, and base64 `ImageContent` round-trip.
-- **T1 (Bridge Script Contract):** Automated `node --check` + Node `vm` mock-DOM simulation verifies `src/mcp-worker-bridge.js` calls `waPreviewImageRequest()`, mounts `iframeHtml`, applies `upscale()`, deduplicates `jobId`, and reports errors with 0 retries (contract simulation only — **not** a real Perchance image).
-- **T3 (Live End-to-End):** Must be performed manually on your Android device against your live `https://perchance.org/...` generator and public HTTPS relay to confirm real Turnstile passage, real FLUX image generation, and delivery into ChatGPT.
+- **T0 (Relay, Auth & Ownership):** Automated tests verify `pwk_...` vs `pmcp_...` separation, persistent `pwk_ -> workerId` ownership binding (403 on cross-token heartbeat/poll/result/error), CORS/Bearer auth, `WORKER_OFFLINE`, heartbeat sync, `idempotency_key` dedupe, zero silent retry, and base64 `ImageContent` round-trip.
+- **T1 (Bridge Script Contract):** Automated `node --check` + Node `vm` mock-DOM simulation verifies in-viewport `iframeHost` positioning (`left:0`, never `left:-9999px`), strict thread/character erroring, `__waWaitForImageSlot(20000)` coordination, explicit `upscale=1` vs chat `upscale=2`, privacy disclosure text, `waPreviewImageRequest()`, `jobId` dedupe, and 0 retries on error (contract simulation only — **not** a real Perchance image).
+- **T3 (Live End-to-End):** Must be performed manually on your Android device against your live `https://perchance.org/...` generator and public HTTPS relay to confirm real Turnstile passage, real `IntersectionObserver` iframe loading, real FLUX image generation, and delivery into ChatGPT.
 
 ## Deployment (Full Server-Side Chromium Option)
 

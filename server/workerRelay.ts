@@ -37,8 +37,18 @@ interface RegisteredWorker {
   failedCount: number;
 }
 
+export class WorkerAuthError extends Error {
+  public readonly statusCode = 403;
+  public readonly code = 'WORKER_OWNERSHIP_DENIED';
+  constructor(message: string) {
+    super(message);
+    this.name = 'WorkerAuthError';
+  }
+}
+
 interface PendingPollWaiter {
   workerId: string;
+  keyId: string;
   resolve: (job: WorkerDispatchJob | null) => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -47,6 +57,7 @@ interface ActiveWorkerJob {
   jobId: string;
   dispatch: WorkerDispatchJob;
   workerId: string;
+  keyId: string;
   timeoutTimer: ReturnType<typeof setTimeout>;
 }
 
@@ -99,6 +110,7 @@ export class WorkerRelay {
   private readonly workers = new Map<string, RegisteredWorker>();
   private readonly pendingQueue: WorkerDispatchJob[] = [];
   private readonly activeJobs = new Map<string, ActiveWorkerJob>();
+  private readonly jobOwners = new Map<string, { keyId: string; workerId: string }>(); // jobId -> owning token & workerId
   private readonly pollWaiters: PendingPollWaiter[] = [];
   private readonly jobWaiters = new Map<string, Array<(job: GenerationJob) => void>>();
   private readonly idempotencyMap = new Map<string, string>(); // idempotencyKey -> jobId
@@ -182,6 +194,9 @@ export class WorkerRelay {
   ): WorkerDeviceStatus {
     const workerId = String(payload.workerId || auth.keyId).slice(0, 64);
     const existing = this.workers.get(workerId);
+    if (existing && existing.keyId !== auth.keyId) {
+      throw new WorkerAuthError('Worker ID is already registered to a different device token.');
+    }
     const worker: RegisteredWorker = existing || {
       workerId,
       deviceLabel: payload.deviceLabel?.trim().slice(0, 64) || auth.label,
@@ -202,7 +217,6 @@ export class WorkerRelay {
     };
 
     worker.deviceLabel = payload.deviceLabel?.trim().slice(0, 64) || worker.deviceLabel || auth.label;
-    worker.keyId = auth.keyId;
     worker.lastHeartbeatMs = Date.now();
     if (typeof payload.busy === 'boolean') worker.busy = payload.busy;
     if (payload.currentJobId !== undefined) worker.currentJobId = payload.currentJobId;
@@ -233,11 +247,15 @@ export class WorkerRelay {
 
   /** Serial long-poll: wakes immediately if a job arrives, or returns null after waitMs. */
   public pollNextJob(
+    auth: { keyId: string; label: string },
     workerId: string,
     waitMs = DEFAULT_LONG_POLL_MS,
     signal?: AbortSignal,
   ): Promise<WorkerDispatchJob | null> {
     const worker = this.workers.get(workerId);
+    if (worker && worker.keyId !== auth.keyId) {
+      return Promise.reject(new WorkerAuthError('Authenticated device token does not own this workerId.'));
+    }
     if (worker) {
       worker.lastHeartbeatMs = Date.now();
     }
@@ -246,7 +264,7 @@ export class WorkerRelay {
     const alreadyActive = [...this.activeJobs.values()].some((aj) => aj.workerId === workerId);
     if (!alreadyActive && this.pendingQueue.length > 0 && !worker?.busy) {
       const job = this.pendingQueue.shift()!;
-      this.markDispatched(job, workerId);
+      this.markDispatched(job, workerId, auth.keyId);
       return Promise.resolve(job);
     }
 
@@ -254,6 +272,7 @@ export class WorkerRelay {
     return new Promise((resolve) => {
       const waiter: PendingPollWaiter = {
         workerId,
+        keyId: auth.keyId,
         resolve,
         timer: setTimeout(() => {
           this.removeWaiter(waiter);
@@ -282,7 +301,7 @@ export class WorkerRelay {
     if (idx !== -1) this.pollWaiters.splice(idx, 1);
   }
 
-  private markDispatched(dispatch: WorkerDispatchJob, workerId: string): void {
+  private markDispatched(dispatch: WorkerDispatchJob, workerId: string, keyId: string): void {
     const worker = this.workers.get(workerId);
     if (worker) {
       worker.busy = true;
@@ -311,14 +330,15 @@ export class WorkerRelay {
       this.dispatchIfReady();
     }, dispatch.timeoutMs);
 
-    this.activeJobs.set(dispatch.jobId, { jobId: dispatch.jobId, dispatch, workerId, timeoutTimer });
+    this.activeJobs.set(dispatch.jobId, { jobId: dispatch.jobId, dispatch, workerId, keyId, timeoutTimer });
+    this.jobOwners.set(dispatch.jobId, { keyId, workerId });
     this.store.updateJob(dispatch.jobId, {
       status: 'running',
       startedAt: new Date().toISOString(),
       attempts: 1,
       engineUsed: `worker_relay:${worker?.deviceLabel || workerId}`,
     });
-    this.store.log('info', 'worker', `Dispatched job ${dispatch.jobId} to worker ${workerId}`);
+    this.store.log('info', 'worker', `Dispatched job ${dispatch.jobId} to worker ${workerId}`, { keyId });
   }
 
   private dispatchIfReady(): void {
@@ -332,7 +352,7 @@ export class WorkerRelay {
       this.pollWaiters.splice(i, 1);
       clearTimeout(waiter.timer);
       const job = this.pendingQueue.shift()!;
-      this.markDispatched(job, waiter.workerId);
+      this.markDispatched(job, waiter.workerId, waiter.keyId);
       waiter.resolve(job);
       i--;
     }
@@ -404,7 +424,7 @@ export class WorkerRelay {
       closeUpActive: assembled.closeUpActive,
       variationLabel: input.variationLabel || null,
       warnings: hasWorker
-        ? ['Queued for open Perchance browser worker (window.waPreviewImageRequest() in browser is authoritative for prompt, locks, mood, outfit, and seed).']
+        ? ['Queued for open Perchance browser worker. Seed, guidance, resolution, and removeBackground tokens are advisory where chat settings take precedence; actual applied values and warnings are returned on completion.']
         : assembled.warnings,
       assemblyDetails: {
         prefixUsed: assembled.prefixUsed,
@@ -525,9 +545,27 @@ export class WorkerRelay {
     return { batchId, jobs: finished };
   }
 
-  public completeJob(jobId: string, workerId: string, payload: WorkerResultPayload): GenerationJob {
+  public completeJob(
+    jobId: string,
+    auth: { keyId: string; label: string },
+    suppliedWorkerId: string | null | undefined,
+    payload: WorkerResultPayload,
+  ): GenerationJob {
     const existing = this.store.getJob(jobId);
     if (!existing) throw new Error('Job not found.');
+
+    const owner = this.activeJobs.get(jobId) || this.jobOwners.get(jobId);
+    if (!owner) {
+      throw new WorkerAuthError('Job is not assigned to this device token.');
+    }
+    if (owner.keyId !== auth.keyId) {
+      throw new WorkerAuthError('Authenticated device token does not own this job.');
+    }
+    if (suppliedWorkerId && suppliedWorkerId !== owner.workerId) {
+      throw new WorkerAuthError('Supplied workerId does not match the worker assigned to this job.');
+    }
+    const workerId = owner.workerId;
+
     if (existing.status === 'cancelled') {
       throw new Error('Job was already cancelled.');
     }
@@ -621,9 +659,28 @@ export class WorkerRelay {
     return updated;
   }
 
-  public failJob(jobId: string, workerId: string, errorCode: string, errorMessage: string): GenerationJob {
+  public failJob(
+    jobId: string,
+    auth: { keyId: string; label: string },
+    suppliedWorkerId: string | null | undefined,
+    errorCode: string,
+    errorMessage: string,
+  ): GenerationJob {
     const existing = this.store.getJob(jobId);
     if (!existing) throw new Error('Job not found.');
+
+    const owner = this.activeJobs.get(jobId) || this.jobOwners.get(jobId);
+    if (!owner) {
+      throw new WorkerAuthError('Job is not assigned to this device token.');
+    }
+    if (owner.keyId !== auth.keyId) {
+      throw new WorkerAuthError('Authenticated device token does not own this job.');
+    }
+    if (suppliedWorkerId && suppliedWorkerId !== owner.workerId) {
+      throw new WorkerAuthError('Supplied workerId does not match the worker assigned to this job.');
+    }
+    const workerId = owner.workerId;
+
     if (['completed', 'cancelled'].includes(existing.status)) return existing;
 
     const active = this.activeJobs.get(jobId);
