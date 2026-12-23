@@ -9,6 +9,8 @@ import type {
   AuthStatusResponse,
   BridgeSettings,
   HealthResponse,
+  WorkerRelaySummary,
+  WorkerStatusResponse,
 } from './shared/types.ts';
 import { createMcpHttpHandler } from './server/mcp.ts';
 import { PerchanceEngine } from './server/perchanceEngine.ts';
@@ -140,6 +142,8 @@ const workerHeartbeatSchema = z.object({
     .optional(),
   lastError: z.string().max(300).nullable().optional(),
   userAgent: z.string().max(180).nullable().optional(),
+  bridgeVersion: z.string().max(32).nullable().optional(),
+  reconnectAttempts: z.number().int().min(0).max(1_000_000).optional(),
 });
 
 const workerResultSchema = z.object({
@@ -172,6 +176,10 @@ export function createBridgeApp(opts?: {
   const snapshot = loadWaifappSnapshot(opts?.snapshotRoot);
   const store = new BridgeStore(opts?.dataDir, snapshot.manifest.detectedGeneratorUrl);
   const security = new SecurityManager(store.dataDir);
+  security.logger = (level, message, details, logOpts) => {
+    if (logOpts?.traceOnly) store.trace(level, 'worker-auth', message, details);
+    else store.log(level, 'worker-auth', message, details);
+  };
   const port = Number(process.env.PORT || '3000');
 
   let lastPublicBaseUrl =
@@ -258,6 +266,20 @@ export function createBridgeApp(opts?: {
     next();
   });
 
+  /** /health is public: report counts and connection state, never chat, character or device details. */
+  const publicWorkerSummary = (summary: WorkerRelaySummary): WorkerRelaySummary => ({
+    ...summary,
+    workers: summary.workers.map((w) => ({
+      ...w,
+      deviceLabel: '',
+      activeThreadId: null,
+      threads: [],
+      characters: [],
+      userAgent: null,
+      lastError: null,
+    })),
+  });
+
   const enrichJob = (job: ReturnType<BridgeStore['getJob']>) => {
     if (!job) return null;
     if (job.imageId) {
@@ -280,8 +302,11 @@ export function createBridgeApp(opts?: {
     res.sendFile(scriptPath);
   });
 
-  app.get('/health', async (_req: Request, res: Response) => {
+  app.get('/health', async (req: Request, res: Response) => {
     const browser = await engine.checkBrowserHealth();
+    const authenticated =
+      security.authenticateToken(security.extractBearerToken(req)) || security.authenticateSessionCookie(req);
+    const workerSummary = workerRelay.getSummary();
     const payload: HealthResponse = {
       ok: true,
       service: 'perchance-waifapp-mcp-bridge',
@@ -294,7 +319,7 @@ export function createBridgeApp(opts?: {
       legacyStyleCount: snapshot.manifest.legacyStyleCount,
       poseCount: snapshot.manifest.poseCount,
       browser,
-      workerRelay: workerRelay.getSummary(),
+      workerRelay: authenticated ? workerSummary : publicWorkerSummary(workerSummary),
       storage: store.getStorageStats(),
       auth: {
         envTokenConfigured: security.isEnvTokenConfigured(),
@@ -366,6 +391,39 @@ export function createBridgeApp(opts?: {
     res.send(file.buffer);
   });
 
+  // Dashboard view of the relay. It shares the /api/worker prefix with the device endpoints below, so it must be
+  // registered first: workerRouter answers every other /api/worker path with 401 unless a pwk_ token is sent.
+  app.get(
+    '/api/worker/status',
+    (req: Request, res: Response, next: NextFunction) => {
+      res.on('finish', () => {
+        if (res.statusCode === 401) {
+          store.trace('warn', 'dashboard', 'Worker status request rejected: not signed in', {
+            sessionCookieSent: Boolean(security.extractSessionCookie(req)),
+          });
+        }
+      });
+      next();
+    },
+    security.requireConsoleAuth(allowedOrigins),
+    (_req: Request, res: Response) => {
+      const payload: WorkerStatusResponse = {
+        executionMode: store.getSettings().executionMode,
+        ...workerRelay.getSummary(),
+        serverStartedAt: new Date(STARTED_AT).toISOString(),
+        storageTemporary: store.isStorageTemporary(),
+        durableSigningSecret: security.hasDurableSigningSecret(),
+        lastAuthFailure: security.getLastWorkerAuthFailure(),
+      };
+      store.trace('info', 'dashboard', 'Worker status summary served', {
+        online: payload.onlineWorkerCount,
+        known: payload.workers.length,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(payload);
+    },
+  );
+
   // --- BROWSER WORKER RELAY ENDPOINTS (strictly pwk_... device tokens) ---
   const workerRouter = express.Router();
   workerRouter.use(security.requireWorkerAuth);
@@ -383,7 +441,11 @@ export function createBridgeApp(opts?: {
       return;
     }
     try {
-      const status = workerRelay.recordHeartbeat(workerAuth, { ...parsed.data, workerId: bound.workerId });
+      const status = workerRelay.recordHeartbeat(
+        workerAuth,
+        { ...parsed.data, workerId: bound.workerId },
+        { knownBeforeRestart: security.wasWorkerKnownAtBoot(bound.workerId) },
+      );
       res.json({ ok: true, worker: status });
     } catch (err) {
       if (err instanceof WorkerAuthError) {
@@ -403,6 +465,8 @@ export function createBridgeApp(opts?: {
       return;
     }
     const waitMs = Math.min(30_000, Math.max(1_000, Number(req.query.waitMs || 20_000) || 20_000));
+
+    store.trace('info', 'worker', 'Worker poll received', { workerId: bound.workerId, keyId: workerAuth.keyId });
 
     const ac = new AbortController();
     const onClose = () => {
@@ -591,13 +655,6 @@ export function createBridgeApp(opts?: {
     }
     store.log('warn', 'auth', `Revoked worker token ${req.params.id}`);
     res.json({ ok: true });
-  });
-
-  api.get('/worker/status', (_req: Request, res: Response) => {
-    res.json({
-      executionMode: store.getSettings().executionMode,
-      ...workerRelay.getSummary(),
-    });
   });
 
   api.get('/snapshot', (_req: Request, res: Response) => {
@@ -894,7 +951,7 @@ async function startServer(): Promise<void> {
   const isProd = process.env.NODE_ENV === 'production';
   const port = Number(process.env.PORT || '3000');
   const instance = createBridgeApp();
-  const { app, store, snapshot, close } = instance;
+  const { app, store, security, snapshot, close } = instance;
 
   store.log('info', 'boot', 'Loaded WaifApp Perchance snapshot', {
     legacyStyles: snapshot.manifest.legacyStyleCount,
@@ -902,6 +959,13 @@ async function startServer(): Promise<void> {
     imageStyles: snapshot.manifest.imageStyleCount,
     poses: snapshot.manifest.poseCount,
     detectedGeneratorUrl: snapshot.manifest.detectedGeneratorUrl,
+  });
+
+  store.log('info', 'boot', 'Worker registrations start empty; devices re-register on their next heartbeat', {
+    activeDeviceTokens: security.getActiveWorkerTokenCount(),
+    storageTemporary: store.isStorageTemporary(),
+    durableSigningSecret: security.hasDurableSigningSecret(),
+    executionMode: store.getSettings().executionMode,
   });
 
   if (isProd) {

@@ -20,16 +20,27 @@
   var HEARTBEAT_MS = 20000;
   var POLL_WAIT_MS = 20000;
   var MAX_BACKOFF_MS = 30000;
+  var BRIDGE_VERSION = '1.1.0';
+  // Long enough for a sleeping free-tier relay to wake (about a minute).
+  var REQUEST_TIMEOUT_MS = 90000;
+  var POLL_TIMEOUT_MS = POLL_WAIT_MS + 70000;
+  // Silent longer than this after the tab resumes: assume the open poll is dead and reconnect.
+  var RESUME_RECONNECT_MS = 45000;
 
   var state = {
     enabled: false,
-    status: 'disabled', // disabled | connecting | connected | busy | offline | error
+    status: 'disabled', // disabled | connecting | connected | busy | offline | auth_error | error
     statusDetail: 'Bridge disabled',
     lastError: null,
     lastJobText: 'None yet',
     busy: false,
     currentJobId: null,
     abortCtrl: null,
+    loopGen: 0, // Bumped on every start/stop; a loop whose number is out of date exits.
+    lastConfirmedAt: 0, // Last time the relay confirmed this worker is registered.
+    needsHeartbeat: false,
+    identityRotated: false, // One automatic workerId replacement per successful registration.
+    reconnectAttempts: 0,
     pollTimer: null,
     hbTimer: null,
     backoffMs: 1500,
@@ -115,6 +126,59 @@
       Object.keys(extra).forEach(function (k) { headers[k] = extra[k]; });
     }
     return headers;
+  }
+
+  /** Console diagnostics. Never pass tokens, prompts or image data here. */
+  function logEvent(event, detail) {
+    try {
+      if (global.console && global.console.info) global.console.info('[mcp-bridge] ' + event, detail || '');
+    } catch (_e) { /* ignore */ }
+  }
+
+  function relayError(message, httpStatus, code) {
+    var err = new Error(message);
+    err.httpStatus = httpStatus || 0;
+    err.code = code || '';
+    return err;
+  }
+
+  /** One relay request with a deadline. Resolves to { status, data }; throws relayError on any non-2xx reply. */
+  async function relayRequest(what, path, init, timeoutMs, outerSignal) {
+    var ctrl = new AbortController();
+    var timedOut = false;
+    var onOuterAbort = function () { ctrl.abort(); };
+    if (outerSignal) {
+      if (outerSignal.aborted) ctrl.abort();
+      else outerSignal.addEventListener('abort', onOuterAbort, { once: true });
+    }
+    var timer = setTimeout(function () { timedOut = true; ctrl.abort(); }, timeoutMs);
+    try {
+      var resp = await fetch(cleanRelayBase(config.relayUrl) + path, Object.assign({}, init, { signal: ctrl.signal }));
+      var data = null;
+      if (resp.status !== 204) {
+        try { data = JSON.parse(await resp.text()); } catch (_e) { data = null; }
+      }
+      if (!resp.ok) {
+        var code = data && typeof data.code === 'string' ? data.code : '';
+        var reason = data && typeof data.error === 'string' ? ': ' + data.error.slice(0, 160) : '';
+        throw relayError(what + ' rejected (HTTP ' + resp.status + (code ? ' ' + code : '') + ')' + reason, resp.status, code);
+      }
+      return { status: resp.status, data: data };
+    } catch (err) {
+      if (timedOut) throw relayError(what + ' got no reply from the relay within ' + Math.round(timeoutMs / 1000) + 's.');
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      if (outerSignal) outerSignal.removeEventListener('abort', onOuterAbort);
+    }
+  }
+
+  /** Match the relay's ID rules, so one odd chat record can't get the whole heartbeat rejected. */
+  function safeId(id) {
+    if (typeof id === 'number' && Number.isSafeInteger(id)) return id;
+    if (id === null || id === undefined || id === '') return null;
+    var text = String(id);
+    return text.length <= 64 ? text : null;
   }
 
   function getRootObject() {
@@ -280,34 +344,74 @@
     });
   }
 
-  async function sendHeartbeat() {
+  /** Registers this tab. Resolves only when the relay's reply names this worker as online. */
+  async function sendHeartbeat(signal) {
     if (!hasValidConfig()) return false;
     var r = getRootObject();
     var snap = await readIndexedDbSnapshot();
     var body = {
       workerId: config.workerId,
-      deviceLabel: config.deviceLabel,
+      deviceLabel: String(config.deviceLabel || '').slice(0, 64),
+      bridgeVersion: BRIDGE_VERSION,
+      reconnectAttempts: state.reconnectAttempts,
       busy: state.busy,
       currentJobId: state.currentJobId,
       previewReady: typeof global.waPreviewImageRequest === 'function',
       pluginReady: typeof r.textToImagePlugin === 'function',
       upscaleReady: Boolean(global.waImageConfig && typeof global.waImageConfig.upscale === 'function'),
-      activeThreadId: snap.activeThreadId,
-      threads: snap.threads,
-      characters: snap.characters,
-      lastError: state.lastError,
+      activeThreadId: safeId(snap.activeThreadId),
+      threads: snap.threads
+        .map(function (t) { return Object.assign({}, t, { id: safeId(t.id), characterId: safeId(t.characterId) }); })
+        .filter(function (t) { return t.id !== null; }),
+      characters: snap.characters
+        .map(function (c) { return { id: safeId(c.id), name: c.name }; })
+        .filter(function (c) { return c.id !== null; }),
+      lastError: state.lastError ? String(state.lastError).slice(0, 300) : null,
       userAgent: global.navigator ? String(global.navigator.userAgent || '').slice(0, 180) : null,
     };
 
-    var resp = await fetch(cleanRelayBase(config.relayUrl) + '/api/worker/heartbeat', {
+    var reply = await relayRequest('Heartbeat', '/api/worker/heartbeat', {
       method: 'POST',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
-    });
-    if (!resp.ok) {
-      throw new Error('Heartbeat rejected (HTTP ' + resp.status + ')');
+    }, REQUEST_TIMEOUT_MS, signal);
+    var worker = reply.data && reply.data.worker;
+    if (!worker || worker.workerId !== body.workerId || worker.online !== true) {
+      throw relayError('Relay replied but did not confirm this worker is registered.', reply.status, 'NOT_CONFIRMED');
     }
+    state.lastConfirmedAt = Date.now();
+    state.needsHeartbeat = false;
+    state.identityRotated = false;
     return true;
+  }
+
+  /** Registers, replacing a workerId that belongs to an older device token once before giving up. */
+  async function register(signal) {
+    try {
+      await sendHeartbeat(signal);
+    } catch (err) {
+      if (err.code !== 'WORKER_OWNERSHIP_DENIED' || state.identityRotated || state.busy) throw err;
+      state.identityRotated = true;
+      rotateWorkerId();
+      saveConfig();
+      logEvent('workerId belonged to another device token; using a new one', { workerId: config.workerId });
+      await sendHeartbeat(signal);
+    }
+  }
+
+  /** Timer heartbeat. A failure is shown at once and makes the poll loop register again before its next poll. */
+  function backgroundHeartbeat() {
+    if (!state.enabled) return;
+    var gen = state.loopGen;
+    sendHeartbeat().then(function () {
+      if (!state.enabled || gen !== state.loopGen || state.busy) return;
+      if (state.status !== 'connected') setStatus('connected', 'Connected');
+    }, function (err) {
+      if (!state.enabled || gen !== state.loopGen) return;
+      state.needsHeartbeat = true;
+      logEvent('heartbeat failed', { message: err.message });
+      if (!state.busy) setStatus('offline', 'Relay did not confirm this worker — reconnecting', err.message);
+    });
   }
 
   async function reportJobError(jobId, errorCode, errorMessage) {
@@ -457,82 +561,102 @@
       }
 
       state.lastJobText = 'OK ' + job.jobId + ' (' + (Date.now() - startedAt) + 'ms)';
-      setStatus('connected', 'Connected', null);
+      setStatus('connected', 'Connected', null); // The relay just accepted this worker's upload.
     } catch (err) {
       var msg = err && err.message ? err.message : String(err);
       state.lastJobText = 'ERR ' + job.jobId + ': ' + msg.slice(0, 80);
       await reportJobError(job.jobId, 'WORKER_GENERATION_FAILED', msg);
-      setStatus('connected', 'Connected (last job failed)', msg);
+      setStatus('connecting', 'Last job failed — checking relay', msg);
     } finally {
       if (iframeHost) iframeHost.innerHTML = '';
       state.busy = false;
       state.currentJobId = null;
       updateUi();
-      void sendHeartbeat().catch(function () {});
+      if (state.enabled) backgroundHeartbeat();
+      else setStatus('disabled', 'Bridge disabled');
     }
   }
 
+  function scheduleReconnect(err) {
+    var msg = err && err.message ? err.message : 'Disconnected';
+    var rejected = err && (err.httpStatus === 401 || err.httpStatus === 403);
+    var delay = rejected ? MAX_BACKOFF_MS : state.backoffMs;
+    state.backoffMs = Math.min(MAX_BACKOFF_MS, Math.round(state.backoffMs * 1.7));
+    state.reconnectAttempts++;
+    var retryText = 'retrying in ' + Math.round(delay / 1000) + 's';
+    if (rejected) {
+      setStatus('auth_error', 'Relay rejected this device token — ' + retryText, msg);
+    } else {
+      setStatus('offline', 'Offline — ' + retryText, msg);
+    }
+    logEvent('disconnected', { attempt: state.reconnectAttempts, retryInMs: delay, message: msg });
+    clearTimeout(state.pollTimer);
+    state.pollTimer = setTimeout(function () { void pollLoop(); }, delay);
+  }
+
+  /** At most one loop runs: abortCtrl is set only while the current loop is live. */
   async function pollLoop() {
     if (!state.enabled || !hasValidConfig()) return;
     if (state.abortCtrl) return;
+    clearTimeout(state.pollTimer);
 
-    state.abortCtrl = new AbortController();
-    setStatus('connecting', 'Connecting...');
+    var ctrl = new AbortController();
+    var gen = ++state.loopGen;
+    var isCurrent = function () { return state.enabled && gen === state.loopGen; };
+    state.abortCtrl = ctrl;
+    setStatus('connecting', 'Connecting — the relay can take a minute to wake');
 
     try {
-      await sendHeartbeat();
+      await register(ctrl.signal);
+      if (!isCurrent()) return;
+      logEvent('registered', { workerId: config.workerId, afterAttempts: state.reconnectAttempts });
       state.backoffMs = 1500;
+      state.reconnectAttempts = 0;
       setStatus(state.busy ? 'busy' : 'connected', state.busy ? 'Busy' : 'Connected', null);
 
-      while (state.enabled) {
+      while (isCurrent()) {
         if (state.busy) {
           await new Promise(function (r) { setTimeout(r, 500); });
           continue;
         }
-        var url =
-          cleanRelayBase(config.relayUrl) +
-          '/api/worker/poll?workerId=' +
-          encodeURIComponent(config.workerId) +
-          '&waitMs=' +
-          POLL_WAIT_MS;
-        var resp = await fetch(url, {
-          method: 'GET',
-          headers: authHeaders(),
-          signal: state.abortCtrl.signal,
-        });
-        if (resp.status === 401) {
-          throw new Error('Device token rejected (HTTP 401). Check your pwk_... token.');
+        if (state.needsHeartbeat) {
+          await register(ctrl.signal);
+          if (!isCurrent()) return;
         }
-        if (!resp.ok && resp.status !== 204) {
-          throw new Error('Poll failed (HTTP ' + resp.status + ')');
+        var reply = await relayRequest(
+          'Poll',
+          '/api/worker/poll?workerId=' + encodeURIComponent(config.workerId) + '&waitMs=' + POLL_WAIT_MS,
+          { method: 'GET', headers: authHeaders() },
+          POLL_TIMEOUT_MS,
+          ctrl.signal,
+        );
+        if (!isCurrent()) return;
+        state.lastConfirmedAt = Date.now(); // The relay answers 409 when this worker is not registered.
+        if (reply.status === 200 && reply.data && reply.data.job && reply.data.job.jobId) {
+          await executeJob(reply.data.job);
+          continue;
         }
-        if (resp.status === 200) {
-          var data = await resp.json();
-          if (data && data.job && data.job.jobId) {
-            await executeJob(data.job);
-          }
-        }
-        state.backoffMs = 1500;
-        if (!state.busy && state.enabled) {
-          setStatus('connected', 'Connected', null);
-        }
+        if (!state.busy && !state.needsHeartbeat) setStatus('connected', 'Connected', null);
       }
     } catch (err) {
-      if (state.enabled) {
-        var msg = err && err.message ? err.message : 'Disconnected';
-        setStatus('offline', 'Offline — retrying in ' + Math.round(state.backoffMs / 1000) + 's', msg);
-        clearTimeout(state.pollTimer);
-        var delay = state.backoffMs;
-        state.backoffMs = Math.min(MAX_BACKOFF_MS, Math.round(state.backoffMs * 1.7));
-        state.pollTimer = setTimeout(function () {
-          state.abortCtrl = null;
-          void pollLoop();
-        }, delay);
-        return;
-      }
+      if (!isCurrent()) return;
+      state.abortCtrl = null;
+      scheduleReconnect(err);
     } finally {
+      if (state.abortCtrl === ctrl) state.abortCtrl = null;
+    }
+  }
+
+  /** After the tab resumes or the network returns: reconnect now if waiting, idle too long, or unconfirmed. */
+  function resumeBridge() {
+    if (!state.enabled || state.busy) return;
+    if (state.abortCtrl) {
+      if (Date.now() - state.lastConfirmedAt < RESUME_RECONNECT_MS) return;
+      state.abortCtrl.abort();
       state.abortCtrl = null;
     }
+    state.backoffMs = 1500;
+    void pollLoop();
   }
 
   function startBridge() {
@@ -546,13 +670,16 @@
     config.enabled = true;
     saveConfig();
     stopTimersOnly();
-    state.hbTimer = setInterval(function () {
-      if (state.enabled) void sendHeartbeat().catch(function () {});
-    }, HEARTBEAT_MS);
+    state.identityRotated = false;
+    state.needsHeartbeat = false;
+    state.reconnectAttempts = 0;
+    state.backoffMs = 1500;
+    state.hbTimer = setInterval(backgroundHeartbeat, HEARTBEAT_MS);
     void pollLoop();
   }
 
   function stopTimersOnly() {
+    state.loopGen++;
     clearTimeout(state.pollTimer);
     clearInterval(state.hbTimer);
     state.pollTimer = null;
@@ -604,7 +731,7 @@
   function updateUi() {
     if (!state.ui) return;
     var u = state.ui;
-    u.toggleBtn.textContent = 'MCP: ' + state.status;
+    u.toggleBtn.textContent = 'MCP: ' + (state.status === 'auth_error' ? 'token rejected' : state.status);
     u.toggleBtn.dataset.status = state.status;
     u.statusText.textContent = state.statusDetail;
     u.lastJob.textContent = state.lastJobText;
@@ -632,7 +759,7 @@
 
     var header = doc.createElement('div');
     header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-weight:600;';
-    header.textContent = 'MCP Browser Worker';
+    header.textContent = 'MCP Browser Worker v' + BRIDGE_VERSION;
     var closeBtn = doc.createElement('button');
     closeBtn.type = 'button';
     closeBtn.textContent = 'Close';
@@ -730,6 +857,10 @@
         busy: state.busy,
         currentJobId: state.currentJobId,
         workerId: config.workerId,
+        statusDetail: state.statusDetail,
+        lastError: state.lastError,
+        lastConfirmedAt: state.lastConfirmedAt,
+        version: BRIDGE_VERSION,
       };
     },
     configure: function (opts) {
@@ -748,14 +879,10 @@
   };
 
   if (global.addEventListener) {
-    global.addEventListener('online', function () {
-      if (state.enabled && !state.abortCtrl) void pollLoop();
-    });
+    global.addEventListener('online', resumeBridge);
     if (global.document && global.document.addEventListener) {
       global.document.addEventListener('visibilitychange', function () {
-        if (!global.document.hidden && state.enabled && !state.abortCtrl) {
-          void pollLoop();
-        }
+        if (!global.document.hidden) resumeBridge();
       });
     }
   }

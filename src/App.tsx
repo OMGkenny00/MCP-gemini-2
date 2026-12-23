@@ -36,6 +36,7 @@ const NAV_ITEMS: Array<{ id: TabId; label: string; icon: typeof LayoutGrid }> = 
 export default function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [connectAttempt, setConnectAttempt] = useState(0);
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -69,15 +70,21 @@ export default function App() {
 
   const refreshAuth = useCallback(async () => {
     setLoading(true);
-    try {
-      const status = await api.getAuthStatus();
-      setAuthStatus(status);
-      if (status.authenticated) {
-        await loadAll();
+    // Only the server's own answer may show the sign-in screen. A failed request usually means it is
+    // restarting or waking, so keep trying instead of treating the visitor as signed out.
+    let status: AuthStatusResponse | null = null;
+    for (let attempt = 1; !status; attempt++) {
+      try {
+        status = await api.getAuthStatus();
+      } catch {
+        setConnectAttempt(attempt);
+        await new Promise((resolve) => setTimeout(resolve, Math.min(8000, 1000 * attempt)));
       }
-    } finally {
-      setLoading(false);
     }
+    setConnectAttempt(0);
+    setAuthStatus(status);
+    if (status.authenticated) await loadAll();
+    setLoading(false);
   }, [loadAll]);
 
   useEffect(() => {
@@ -94,6 +101,16 @@ export default function App() {
     }, 2500);
     return () => clearInterval(timer);
   }, [authStatus?.authenticated, jobs, loadAll]);
+
+  // Keep worker counts current without reloading the page.
+  useEffect(() => {
+    if (!authStatus?.authenticated) return;
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      api.getHealth().then(setHealth, () => {});
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [authStatus?.authenticated]);
 
   const handleLogout = async () => {
     await api.logout().catch(() => {});
@@ -124,7 +141,9 @@ export default function App() {
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
-        Loading Perchance MCP Bridge...
+        {connectAttempt > 0
+          ? 'Server is waking up or restarting. Reconnecting — this can take a minute...'
+          : 'Loading Perchance MCP Bridge...'}
       </div>
     );
   }
@@ -285,7 +304,11 @@ export default function App() {
             <HistoryView jobs={jobs} onRefresh={() => void loadAll()} />
           )}
           {activeTab === 'mcp' && authStatus && (
-            <McpAccessView health={health} authStatus={authStatus} />
+            <McpAccessView
+              health={health}
+              authStatus={authStatus}
+              onSessionExpired={() => void refreshAuth()}
+            />
           )}
         </main>
       </div>

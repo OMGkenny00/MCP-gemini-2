@@ -69,7 +69,7 @@ Use this architecture when your Perchance generator runs in an open browser tab 
 1. **Deploy the relay on a free HTTPS Node.js service** (for example, Render Free Node.js Web Service — **do not** select Docker if you only need relay mode):
    - Build command: `npm install && npm run build`
    - Start command: `npm start` (runs `tsx server.ts` or `node server.ts` with `NODE_ENV=production`)
-   - Environment variables: `MCP_AUTH_TOKEN` (strong random secret), `IMAGE_SIGNING_SECRET`, `APP_URL` (your public `https://...onrender.com` URL).
+   - Environment variables: `MCP_AUTH_TOKEN` (strong random secret), `IMAGE_SIGNING_SECRET`, `APP_URL` (your public `https://...onrender.com` URL), `DEFAULT_EXECUTION_MODE=worker_relay`.
    - *Free-tier trade-off:* free instances sleep after inactivity, so the first request after idle takes ~30–60s to wake, and local JSON/image files reset on redeploy/restart (job history and images remain temporary unless backed by persistent storage).
 2. **Add the standalone bridge script to your Perchance generator** without modifying any existing WaifApp code:
    - Host or copy `src/mcp-worker-bridge.js` into your generator project (same location as `src/gentools.js`).
@@ -82,6 +82,7 @@ Use this architecture when your Perchance generator runs in an open browser tab 
    - Open your relay console, switch **Execution mode** to `worker_relay`, and save.
    - Under **MCP & Access -> Browser Worker Device Tokens**, mint a `pwk_...` device token (shown once).
    - Open your live Perchance generator tab on Android, tap **`MCP: disabled`**, paste your relay HTTPS URL and `pwk_...` token, and tap **Enable Bridge**. Both stay strictly in browser `localStorage` (`waMcpWorkerBridgeConfigV1`).
+   - After a relay restart the tab registers itself again. Dashboard sessions and `pwk_v2...` device tokens are signed with `IMAGE_SIGNING_SECRET` (or `MCP_AUTH_TOKEN`), so they survive restarts even without a permanent disk. Tokens in the older format do not. Without a disk, a token revoked in the dashboard works again after a restart unless its `wrk_...` ID is listed in `REVOKED_WORKER_TOKEN_IDS`.
    - Confirm **`MCP: connected`** and check `list_connected_workers` via ChatGPT MCP to see your synced IndexedDB characters/threads.
 4. **Quota protection, advisory tokens & privacy:**
    - `worker_relay` runs strictly one job at a time (serial queue), coordinates with normal chat generations via `window.__waWaitForImageSlot(20000)` when available, deduplicates repeat requests via `idempotency_key`, and enforces `maxAttempts: 1` (**zero silent retries**).

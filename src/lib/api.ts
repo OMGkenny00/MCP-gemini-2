@@ -17,7 +17,7 @@ import type {
   SnapshotManifest,
   VariationBatchInput,
   VisualCritique,
-  WorkerRelaySummary,
+  WorkerStatusResponse,
 } from '../../shared/types.ts';
 
 export interface SnapshotPayload {
@@ -105,7 +105,7 @@ export const api = {
     }),
   revokeWorkerToken: (id: string) =>
     request<{ ok: boolean }>(`/api/auth/worker-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  getWorkerStatus: () => request<WorkerRelaySummary & { executionMode: BridgeSettings['executionMode'] }>('/api/worker/status'),
+  getWorkerStatus: () => request<WorkerStatusResponse>('/api/worker/status'),
 
   getSnapshot: () => request<SnapshotPayload>('/api/snapshot'),
   listPoses: (params?: { family?: string; status?: string; query?: string; limit?: number; offset?: number }) => {

@@ -1,20 +1,37 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { KeyRound, Copy, Check, Trash2, TerminalSquare, RefreshCw, Smartphone } from 'lucide-react';
 import type {
   ApiKeySummary,
   AuthStatusResponse,
   HealthResponse,
   LogEntry,
-  WorkerRelaySummary,
+  WorkerDeviceStatus,
+  WorkerStatusResponse,
 } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 
 interface McpAccessViewProps {
   health: HealthResponse | null;
   authStatus: AuthStatusResponse;
+  onSessionExpired: () => void;
 }
 
-export function McpAccessView({ health, authStatus }: McpAccessViewProps) {
+const WORKER_STATUS_POLL_MS = 10_000;
+
+const WORKER_STATE_STYLE: Record<WorkerDeviceStatus['state'], string> = {
+  online: 'text-emerald-700',
+  busy: 'text-blue-700',
+  stale: 'text-amber-700',
+  offline: 'text-slate-400',
+};
+
+const AUTH_FAILURE_TEXT: Record<string, string> = {
+  WORKER_TOKEN_INVALID: 'its device token is not recognized. Paste a current token into the Perchance panel.',
+  WORKER_TOKEN_REVOKED: 'its device token was revoked.',
+  WORKER_OWNERSHIP_DENIED: 'its worker ID belongs to a different device token.',
+};
+
+export function McpAccessView({ health, authStatus, onSessionExpired }: McpAccessViewProps) {
   const [keys, setKeys] = useState<ApiKeySummary[]>([]);
   const [newKeyLabel, setNewKeyLabel] = useState('ChatGPT MCP Connector');
   const [newlyCreatedToken, setNewlyCreatedToken] = useState<string | null>(null);
@@ -26,7 +43,9 @@ export function McpAccessView({ health, authStatus }: McpAccessViewProps) {
   const [newlyCreatedWorkerToken, setNewlyCreatedWorkerToken] = useState<string | null>(null);
   const [copiedWorkerToken, setCopiedWorkerToken] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
-  const [workerStatus, setWorkerStatus] = useState<(WorkerRelaySummary & { executionMode: string }) | null>(null);
+  const [workerStatus, setWorkerStatus] = useState<WorkerStatusResponse | null>(null);
+  const [workerStatusError, setWorkerStatusError] = useState<{ expired: boolean; text: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [logs, setLogs] = useState<LogEntry[]>([]);
 
@@ -41,26 +60,46 @@ export function McpAccessView({ health, authStatus }: McpAccessViewProps) {
   const [mcpOutput, setMcpOutput] = useState<string>('');
   const [testing, setTesting] = useState(false);
 
-  const loadKeysAndLogs = async () => {
+  // On failure the last known worker list stays on screen, with the reason shown above it.
+  const loadWorkerStatus = useCallback(async () => {
     try {
-      const [k, wt, ws, l] = await Promise.all([
-        api.listApiKeys(),
-        api.listWorkerTokens(),
-        api.getWorkerStatus(),
-        api.getLogs(60),
-      ]);
-      setKeys(k.keys);
-      setWorkerTokens(wt.tokens);
-      setWorkerStatus(ws);
-      setLogs(l.logs);
-    } catch {
-      // Ignore.
+      setWorkerStatus(await api.getWorkerStatus());
+      setWorkerStatusError(null);
+    } catch (err) {
+      const expired = (err as { status?: number }).status === 401;
+      setWorkerStatusError({
+        expired,
+        text: expired
+          ? 'Your dashboard sign-in has expired, so worker status cannot be refreshed.'
+          : 'Could not reach the server for worker status. Trying again automatically.',
+      });
     }
-  };
+  }, []);
+
+  // Each list loads on its own, so one failing request cannot blank the others.
+  const loadKeysAndLogs = useCallback(async () => {
+    const results = await Promise.allSettled([
+      api.listApiKeys().then((k) => setKeys(k.keys)),
+      api.listWorkerTokens().then((wt) => setWorkerTokens(wt.tokens)),
+      api.getLogs(60).then((l) => setLogs(l.logs)),
+      loadWorkerStatus(),
+    ]);
+    const failed = results.find((r) => r.status === 'rejected');
+    setLoadError(failed ? 'Some lists on this page could not be refreshed.' : null);
+  }, [loadWorkerStatus]);
 
   useEffect(() => {
     void loadKeysAndLogs();
-  }, []);
+    const timer = setInterval(() => {
+      if (!document.hidden) void loadWorkerStatus();
+    }, WORKER_STATUS_POLL_MS);
+    return () => clearInterval(timer);
+  }, [loadKeysAndLogs, loadWorkerStatus]);
+
+  const recentAuthFailure =
+    workerStatus?.lastAuthFailure && Date.now() - Date.parse(workerStatus.lastAuthFailure.at) < 10 * 60_000
+      ? workerStatus.lastAuthFailure
+      : null;
 
   const mcpEndpoint = health?.mcpEndpoint || `${window.location.origin}/mcp`;
   const embedSnippet = '<script src="src/mcp-worker-bridge.js"></script>';
@@ -179,6 +218,12 @@ export function McpAccessView({ health, authStatus }: McpAccessViewProps) {
           }`}
         >
           {notice.text}
+        </div>
+      )}
+
+      {loadError && (
+        <div className="text-xs rounded-md px-3.5 py-2.5 border bg-amber-50 border-amber-200 text-amber-900">
+          {loadError}
         </div>
       )}
 
@@ -433,11 +478,44 @@ export function McpAccessView({ health, authStatus }: McpAccessViewProps) {
 
         <div className="pt-2 border-t border-slate-100 space-y-2">
           <div className="text-xs font-medium text-slate-700">
-            Connected Perchance Worker Tabs ({workerStatus?.onlineWorkerCount ?? 0} online)
+            Connected Perchance Worker Tabs (
+            {workerStatus ? `${workerStatus.onlineWorkerCount} online` : workerStatusError ? 'unknown' : 'checking'})
           </div>
-          {!workerStatus || workerStatus.workers.length === 0 ? (
+          {workerStatusError && (
+            <div className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+              {workerStatusError.text}
+              {workerStatus && ' The list below is the last known state.'}
+              {workerStatusError.expired && (
+                <button type="button" onClick={onSessionExpired} className="ml-2 underline font-medium cursor-pointer">
+                  Sign in again
+                </button>
+              )}
+            </div>
+          )}
+          {recentAuthFailure && (
+            <div className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+              A device was rejected at {new Date(recentAuthFailure.at).toLocaleTimeString()}:{' '}
+              {AUTH_FAILURE_TEXT[recentAuthFailure.code] || recentAuthFailure.code}
+            </div>
+          )}
+          {workerStatus && workerStatus.onlineWorkerCount > 0 && workerStatus.executionMode !== 'worker_relay' && (
+            <div className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+              A worker is online, but execution mode is {workerStatus.executionMode}, so image requests will not reach
+              it. Choose worker_relay in Prompt &amp; Settings.
+            </div>
+          )}
+          {workerStatus?.storageTemporary && (
+            <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
+              This server has no permanent disk: settings, minted API keys and job history reset when it restarts.{' '}
+              {workerStatus.durableSigningSecret
+                ? 'Your sign-in and new device tokens (starting pwk_v2) keep working.'
+                : 'Set MCP_AUTH_TOKEN on the server so sign-ins and device tokens keep working.'}
+            </div>
+          )}
+          {!workerStatus ? null : workerStatus.workers.length === 0 ? (
             <div className="text-xs text-slate-500">
-              No browser tabs have sent a heartbeat yet.
+              No worker has registered since the server started at{' '}
+              {new Date(workerStatus.serverStartedAt).toLocaleTimeString()}.
             </div>
           ) : (
             <div className="overflow-x-auto border border-slate-200 rounded-md">
@@ -456,12 +534,15 @@ export function McpAccessView({ health, authStatus }: McpAccessViewProps) {
                     <tr key={w.workerId}>
                       <td className="py-2 px-3 text-slate-900">
                         <div>{w.deviceLabel}</div>
-                        <div className="text-[10px] font-mono text-slate-500">{w.workerId}</div>
+                        <div className="text-[10px] font-mono text-slate-500">
+                          {w.workerId} · {w.bridgeVersion ? `script v${w.bridgeVersion}` : 'older script'}
+                        </div>
                       </td>
                       <td className="py-2 px-3 font-mono">
-                        <span className={w.online ? (w.busy ? 'text-blue-700' : 'text-emerald-700') : 'text-slate-400'}>
-                          {w.online ? (w.busy ? 'busy' : 'online') : 'offline'}
-                        </span>
+                        <span className={WORKER_STATE_STYLE[w.state]}>{w.state}</span>
+                        <div className="text-[10px] text-slate-500">
+                          seen {new Date(w.lastHeartbeatAt).toLocaleTimeString()}
+                        </div>
                       </td>
                       <td className="py-2 px-3 font-mono text-[11px] text-slate-600">
                         preview:{w.previewReady ? 'ok' : 'no'} plugin:{w.pluginReady ? 'ok' : 'no'} up:{w.upscaleReady ? 'ok' : 'no'}

@@ -376,10 +376,15 @@ export interface WorkerCharacterSummary {
   name: string;
 }
 
+/** online/busy: heard from within 60s. stale: silent for up to 5 minutes. offline: silent for longer. */
+export type WorkerConnectionState = 'online' | 'busy' | 'stale' | 'offline';
+
 export interface WorkerDeviceStatus {
   workerId: string;
   deviceLabel: string;
   online: boolean;
+  state: WorkerConnectionState;
+  bridgeVersion: string | null;
   busy: boolean;
   currentJobId: string | null;
   previewReady: boolean;
@@ -401,6 +406,14 @@ export interface WorkerRelaySummary {
   queuedJobCount: number;
   activeJobCount: number;
   workers: WorkerDeviceStatus[];
+}
+
+export interface WorkerStatusResponse extends WorkerRelaySummary {
+  executionMode: BridgeSettings['executionMode'];
+  serverStartedAt: string;
+  storageTemporary: boolean;
+  durableSigningSecret: boolean;
+  lastAuthFailure: { code: string; at: string; count: number } | null;
 }
 
 export interface WorkerDispatchJob {

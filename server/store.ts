@@ -13,6 +13,12 @@ import { isValidSafeId, resolveSafeChildPath } from './security.ts';
 const MAX_LOGS = 300;
 const MAX_JOBS = 1000;
 
+/** Settings reset with a temporary disk, so relay deployments can pin the starting mode in the environment. */
+function defaultExecutionMode(): BridgeSettings['executionMode'] {
+  const raw = process.env.DEFAULT_EXECUTION_MODE?.trim();
+  return raw === 'worker_relay' || raw === 'dom_fallback' ? raw : 'plugin_call';
+}
+
 export function createDefaultSettings(detectedGeneratorUrl?: string): BridgeSettings {
   const url =
     process.env.PERCHANCE_GENERATOR_URL?.trim() ||
@@ -22,7 +28,7 @@ export function createDefaultSettings(detectedGeneratorUrl?: string): BridgeSett
   return {
     profileName: 'WaifApp (AiChat WhatsApp Theme v41)',
     perchanceUrl: url,
-    executionMode: 'plugin_call',
+    executionMode: defaultExecutionMode(),
     // Exact WaifApp default: -1 random until first photo pins chat seed (waChatStartSeed).
     imageSeed: -1,
     seedPolicy: 'fixed_chat',
@@ -331,6 +337,21 @@ export class BridgeStore {
     this.persist();
     console.log(JSON.stringify({ level, scope, message, details, ts: entry.timestamp }));
     return entry;
+  }
+
+  /** Console-only structured log for frequent events, so they never push out saved log entries. */
+  public trace(level: 'info' | 'warn', scope: string, message: string, details?: Record<string, unknown>): void {
+    console.log(JSON.stringify({ level, scope, message, details, ts: new Date().toISOString() }));
+  }
+
+  /** True on a Render instance with no disk mounted at the data directory: files vanish on every restart. */
+  public isStorageTemporary(): boolean {
+    if (!process.env.RENDER) return false;
+    try {
+      return fs.statSync(this.dataDir).dev === fs.statSync(process.cwd()).dev;
+    } catch {
+      return false;
+    }
   }
 
   public getLogs(limit = 100): LogEntry[] {

@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "tsx server.ts",
-    "test": "node --import tsx --test tests/bridge.test.ts",
+    "test": "node --import tsx --test tests/bridge.test.ts tests/worker-connection.test.ts",
     "clean": "rm -rf dist dist-server",
     "lint": "tsc --noEmit"
   },

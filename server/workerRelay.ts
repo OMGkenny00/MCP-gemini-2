@@ -5,6 +5,7 @@ import type {
   JobSource,
   VariationBatchInput,
   WorkerCharacterSummary,
+  WorkerConnectionState,
   WorkerDeviceStatus,
   WorkerDispatchJob,
   WorkerRelaySummary,
@@ -15,6 +16,8 @@ import { assembleWaifappRequest } from './waifappAssembler.ts';
 import type { LoadedWaifappSnapshot } from './waifappLoader.ts';
 
 const WORKER_STALE_MS = 60_000; // Consider offline if no heartbeat/poll in 60s
+const WORKER_OFFLINE_MS = 5 * 60_000; // Silent this long: offline rather than stale
+const STALE_SWEEP_MS = 15_000;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB decoded image cap
 const DEFAULT_LONG_POLL_MS = 20_000;
 
@@ -35,12 +38,16 @@ interface RegisteredWorker {
   lastError: string | null;
   completedCount: number;
   failedCount: number;
+  bridgeVersion: string | null;
+  lastLoggedState: WorkerConnectionState;
 }
 
 export class WorkerAuthError extends Error {
-  public readonly statusCode = 403;
-  public readonly code = 'WORKER_OWNERSHIP_DENIED';
-  constructor(message: string) {
+  constructor(
+    message: string,
+    public readonly statusCode: number = 403,
+    public readonly code: string = 'WORKER_OWNERSHIP_DENIED',
+  ) {
     super(message);
     this.name = 'WorkerAuthError';
   }
@@ -114,6 +121,7 @@ export class WorkerRelay {
   private readonly pollWaiters: PendingPollWaiter[] = [];
   private readonly jobWaiters = new Map<string, Array<(job: GenerationJob) => void>>();
   private readonly idempotencyMap = new Map<string, string>(); // idempotencyKey -> jobId
+  private readonly staleSweep: ReturnType<typeof setInterval>;
 
   constructor(opts: {
     store: BridgeStore;
@@ -125,6 +133,29 @@ export class WorkerRelay {
     this.snapshot = opts.snapshot;
     this.getPublicBaseUrl = opts.getPublicBaseUrl;
     this.signImageUrl = opts.signImageUrl;
+    this.staleSweep = setInterval(() => this.logStateChanges(), STALE_SWEEP_MS);
+    this.staleSweep.unref();
+  }
+
+  private connectionState(w: RegisteredWorker, now = Date.now()): WorkerConnectionState {
+    const silentMs = now - w.lastHeartbeatMs;
+    if (silentMs < WORKER_STALE_MS) return w.busy ? 'busy' : 'online';
+    return silentMs < WORKER_OFFLINE_MS ? 'stale' : 'offline';
+  }
+
+  /** Saves a log entry only when a worker goes stale or offline, not on every check. */
+  private logStateChanges(): void {
+    for (const w of this.workers.values()) {
+      const state = this.connectionState(w);
+      if (state === w.lastLoggedState) continue;
+      w.lastLoggedState = state;
+      if (state !== 'stale' && state !== 'offline') continue;
+      this.store.log('warn', 'worker', `Worker marked ${state}`, {
+        workerId: w.workerId,
+        keyId: w.keyId,
+        lastSeenAt: new Date(w.lastHeartbeatMs).toISOString(),
+      });
+    }
   }
 
   public getSummary(): WorkerRelaySummary {
@@ -134,13 +165,16 @@ export class WorkerRelay {
     let busyCount = 0;
 
     for (const w of this.workers.values()) {
-      const online = now - w.lastHeartbeatMs < WORKER_STALE_MS;
+      const state = this.connectionState(w, now);
+      const online = state === 'online' || state === 'busy';
       if (online) onlineCount++;
       if (online && w.busy) busyCount++;
       list.push({
         workerId: w.workerId,
         deviceLabel: w.deviceLabel,
         online,
+        state,
+        bridgeVersion: w.bridgeVersion,
         busy: w.busy,
         currentJobId: w.currentJobId,
         previewReady: w.previewReady,
@@ -190,13 +224,17 @@ export class WorkerRelay {
       characters?: WorkerCharacterSummary[];
       lastError?: string | null;
       userAgent?: string | null;
+      bridgeVersion?: string | null;
+      reconnectAttempts?: number;
     },
+    opts?: { knownBeforeRestart?: boolean },
   ): WorkerDeviceStatus {
     const workerId = String(payload.workerId || auth.keyId).slice(0, 64);
     const existing = this.workers.get(workerId);
     if (existing && existing.keyId !== auth.keyId) {
       throw new WorkerAuthError('Worker ID is already registered to a different device token.');
     }
+    const previousState = existing ? this.connectionState(existing) : null;
     const worker: RegisteredWorker = existing || {
       workerId,
       deviceLabel: payload.deviceLabel?.trim().slice(0, 64) || auth.label,
@@ -214,6 +252,8 @@ export class WorkerRelay {
       lastError: null,
       completedCount: 0,
       failedCount: 0,
+      bridgeVersion: null,
+      lastLoggedState: 'online',
     };
 
     worker.deviceLabel = payload.deviceLabel?.trim().slice(0, 64) || worker.deviceLabel || auth.label;
@@ -241,7 +281,31 @@ export class WorkerRelay {
     if (payload.lastError !== undefined) worker.lastError = payload.lastError ? String(payload.lastError).slice(0, 300) : null;
     if (payload.userAgent !== undefined) worker.userAgent = payload.userAgent ? String(payload.userAgent).slice(0, 180) : null;
 
+    // Sent on every heartbeat by current scripts, so its absence identifies an outdated one.
+    worker.bridgeVersion = payload.bridgeVersion?.slice(0, 32) || null;
+
     this.workers.set(workerId, worker);
+    worker.lastLoggedState = this.connectionState(worker);
+    const details = {
+      workerId,
+      keyId: auth.keyId,
+      bridgeVersion: worker.bridgeVersion,
+      reconnectAttempts: payload.reconnectAttempts ?? 0,
+    };
+    if (!existing) {
+      this.store.log(
+        'info',
+        'worker',
+        opts?.knownBeforeRestart
+          ? 'Worker re-registered after a server restart cleared its registration'
+          : 'Worker registered',
+        details,
+      );
+    } else if (previousState === 'stale' || previousState === 'offline') {
+      this.store.log('info', 'worker', `Worker back online (was ${previousState})`, details);
+    } else {
+      this.store.trace('info', 'worker', 'Worker heartbeat updated registration', details);
+    }
     return this.getSummary().workers.find((w) => w.workerId === workerId)!;
   }
 
@@ -256,13 +320,17 @@ export class WorkerRelay {
     if (worker && worker.keyId !== auth.keyId) {
       return Promise.reject(new WorkerAuthError('Authenticated device token does not own this workerId.'));
     }
-    if (worker) {
-      worker.lastHeartbeatMs = Date.now();
+    if (!worker) {
+      // Registrations live in memory. After a restart the bridge must send a fresh heartbeat before it can take jobs.
+      return Promise.reject(
+        new WorkerAuthError('Worker is not registered. Send a heartbeat first.', 409, 'WORKER_NOT_REGISTERED'),
+      );
     }
+    worker.lastHeartbeatMs = Date.now();
 
     // Never dispatch a second concurrent job to the same worker tab (serial queue).
     const alreadyActive = [...this.activeJobs.values()].some((aj) => aj.workerId === workerId);
-    if (!alreadyActive && this.pendingQueue.length > 0 && !worker?.busy) {
+    if (!alreadyActive && this.pendingQueue.length > 0 && !worker.busy) {
       const job = this.pendingQueue.shift()!;
       this.markDispatched(job, workerId, auth.keyId);
       return Promise.resolve(job);
@@ -751,6 +819,7 @@ export class WorkerRelay {
   }
 
   public close(): void {
+    clearInterval(this.staleSweep);
     for (const w of this.pollWaiters.splice(0)) {
       clearTimeout(w.timer);
       w.resolve(null);

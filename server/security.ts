@@ -20,12 +20,43 @@ interface PersistedAuthFile {
   apiKeys: StoredApiKey[];
   workerTokens: StoredApiKey[];
   workerBindings: Record<string, string>; // workerId -> owning token keyId
+  revokedSessions: Record<string, number>; // sha256(session token) -> expiry (ms)
+  serverSecret: string | null; // Signing fallback used only when no secret is set in the environment
 }
 
-interface ActiveSession {
-  tokenHash: string;
-  createdAt: number;
-  expiresAt: number;
+export type WorkerAuthFailureCode =
+  | 'WORKER_TOKEN_MISSING'
+  | 'WORKER_TOKEN_INVALID'
+  | 'WORKER_TOKEN_REVOKED'
+  | 'WORKER_OWNERSHIP_DENIED';
+
+export interface WorkerAuthFailure {
+  code: WorkerAuthFailureCode;
+  at: string;
+  count: number;
+}
+
+export type SecurityLogger = (
+  level: 'info' | 'warn',
+  message: string,
+  details: Record<string, unknown>,
+  opts?: { traceOnly?: boolean },
+) => void;
+
+function emptyAuthFile(): PersistedAuthFile {
+  return {
+    adminPasscodeHash: null,
+    adminClaimedAt: null,
+    apiKeys: [],
+    workerTokens: [],
+    workerBindings: {},
+    revokedSessions: {},
+    serverSecret: null,
+  };
+}
+
+function plainRecord<T>(value: unknown): Record<string, T> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, T>) : {};
 }
 
 export interface AuthContext {
@@ -44,8 +75,13 @@ const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export class SecurityManager {
   private readonly authFilePath: string;
   private readonly signingSecret: string;
-  private readonly sessions = new Map<string, ActiveSession>();
   private persisted: PersistedAuthFile;
+  private readonly workerIdsKnownAtBoot: Set<string>;
+  private derivedKeyCache: { source: string; key: Buffer } | null = null;
+  private lastWorkerAuthFailure: WorkerAuthFailure | null = null;
+  private readonly failureLoggedAt = new Map<string, number>();
+  /** Set by the HTTP app. Receives token key IDs and worker IDs only, never raw tokens. */
+  public logger: SecurityLogger = () => {};
 
   constructor(dataDir: string) {
     fs.mkdirSync(dataDir, { recursive: true });
@@ -53,12 +89,42 @@ export class SecurityManager {
     this.signingSecret =
       process.env.IMAGE_SIGNING_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
     this.persisted = this.loadAuthFile();
+    this.workerIdsKnownAtBoot = new Set(Object.keys(this.persisted.workerBindings));
+  }
+
+  /** True when a secret from the environment lets logins and device tokens outlive a wiped disk. */
+  public hasDurableSigningSecret(): boolean {
+    return Boolean(process.env.IMAGE_SIGNING_SECRET?.trim() || process.env.MCP_AUTH_TOKEN?.trim());
+  }
+
+  /** Root key for signed sessions and device tokens. scrypt slows guessing if the env value is a weak passphrase. */
+  private signingRootKey(): Buffer {
+    let source = process.env.IMAGE_SIGNING_SECRET?.trim() || process.env.MCP_AUTH_TOKEN?.trim() || '';
+    if (!source) {
+      if (!this.persisted.serverSecret) {
+        this.persisted.serverSecret = crypto.randomBytes(32).toString('hex');
+        this.saveAuthFile();
+      }
+      source = this.persisted.serverSecret;
+    }
+    if (this.derivedKeyCache?.source !== source) {
+      this.derivedKeyCache = { source, key: crypto.scryptSync(source, 'perchance-mcp-bridge/signing/v1', 32) };
+    }
+    return this.derivedKeyCache.key;
+  }
+
+  private sign(purpose: 'session' | 'worker-token', value: string): string {
+    return crypto.createHmac('sha256', this.signingRootKey()).update(`${purpose}\n${value}`).digest('base64url');
+  }
+
+  /** Ties sessions to the current admin credential, so changing it signs every browser out. */
+  private adminCredentialFingerprint(): string {
+    const envToken = process.env.MCP_AUTH_TOKEN?.trim();
+    return this.sha256(envToken ? `env:${envToken}` : `passcode:${this.persisted.adminPasscodeHash || ''}`);
   }
 
   private loadAuthFile(): PersistedAuthFile {
-    if (!fs.existsSync(this.authFilePath)) {
-      return { adminPasscodeHash: null, adminClaimedAt: null, apiKeys: [], workerTokens: [], workerBindings: {} };
-    }
+    if (!fs.existsSync(this.authFilePath)) return emptyAuthFile();
     try {
       const parsed = JSON.parse(fs.readFileSync(this.authFilePath, 'utf8')) as Partial<PersistedAuthFile>;
       return {
@@ -66,13 +132,12 @@ export class SecurityManager {
         adminClaimedAt: typeof parsed.adminClaimedAt === 'string' ? parsed.adminClaimedAt : null,
         apiKeys: Array.isArray(parsed.apiKeys) ? parsed.apiKeys : [],
         workerTokens: Array.isArray(parsed.workerTokens) ? parsed.workerTokens : [],
-        workerBindings:
-          parsed.workerBindings && typeof parsed.workerBindings === 'object' && !Array.isArray(parsed.workerBindings)
-            ? parsed.workerBindings
-            : {},
+        workerBindings: plainRecord<string>(parsed.workerBindings),
+        revokedSessions: plainRecord<number>(parsed.revokedSessions),
+        serverSecret: typeof parsed.serverSecret === 'string' ? parsed.serverSecret : null,
       };
     } catch {
-      return { adminPasscodeHash: null, adminClaimedAt: null, apiKeys: [], workerTokens: [], workerBindings: {} };
+      return emptyAuthFile();
     }
   }
 
@@ -172,33 +237,35 @@ export class SecurityManager {
     if (newPasscode.trim().length < 8) {
       throw new Error('New passcode must be at least 8 characters long.');
     }
+    // Sessions are signed over the passcode hash, so every earlier session stops verifying here.
     this.persisted.adminPasscodeHash = this.hashPasscode(newPasscode);
-    this.sessions.clear();
     this.saveAuthFile();
   }
 
+  /** Signed session, verifiable after a restart without any server-side session table. */
   public issueSession(): string {
-    this.pruneExpiredSessions();
-    const raw = `psess_${crypto.randomBytes(32).toString('base64url')}`;
-    const tokenHash = this.sha256(raw);
-    const now = Date.now();
-    this.sessions.set(tokenHash, {
-      tokenHash,
-      createdAt: now,
-      expiresAt: now + SESSION_TTL_MS,
-    });
-    return raw;
+    const body = `v2.${Date.now() + SESSION_TTL_MS}.${crypto.randomBytes(24).toString('base64url')}`;
+    return `psess_${body}.${this.sign('session', `${body}\n${this.adminCredentialFingerprint()}`)}`;
+  }
+
+  private verifySession(rawToken: string): boolean {
+    const match = /^psess_(v2\.(\d{13,16})\.[A-Za-z0-9_-]{32})\.([A-Za-z0-9_-]{43})$/.exec(rawToken);
+    if (!match) return false;
+    const [, body, expiresAt, signature] = match;
+    if (Number(expiresAt) <= Date.now()) return false;
+    const expected = this.sign('session', `${body}\n${this.adminCredentialFingerprint()}`);
+    if (!this.constantTimeEquals(signature, expected)) return false;
+    return !Object.hasOwn(this.persisted.revokedSessions, this.sha256(rawToken));
   }
 
   public revokeSession(rawToken: string): void {
-    this.sessions.delete(this.sha256(rawToken));
-  }
-
-  private pruneExpiredSessions(): void {
+    if (!this.verifySession(rawToken)) return;
     const now = Date.now();
-    for (const [key, session] of this.sessions.entries()) {
-      if (session.expiresAt <= now) this.sessions.delete(key);
+    for (const [hash, expiresAt] of Object.entries(this.persisted.revokedSessions)) {
+      if (expiresAt <= now) delete this.persisted.revokedSessions[hash];
     }
+    this.persisted.revokedSessions[this.sha256(rawToken)] = now + SESSION_TTL_MS;
+    this.saveAuthFile();
   }
 
   public createApiKey(label: string): { key: ApiKeySummary; rawToken: string } {
@@ -249,11 +316,13 @@ export class SecurityManager {
 
   public createWorkerToken(label: string): { key: ApiKeySummary; rawToken: string } {
     const cleanLabel = label.trim().slice(0, 64) || 'Android Perchance Worker';
-    const rawToken = `pwk_${crypto.randomBytes(24).toString('base64url')}`;
+    const idPart = crypto.randomUUID().slice(0, 12);
+    const body = `v2.${idPart}.${crypto.randomBytes(24).toString('base64url')}`;
+    const rawToken = `pwk_${body}.${this.sign('worker-token', body)}`;
     const record: StoredApiKey = {
-      id: `wrk_${crypto.randomUUID().slice(0, 12)}`,
+      id: `wrk_${idPart}`,
       label: cleanLabel,
-      prefix: `${rawToken.slice(0, 10)}…`,
+      prefix: this.workerTokenPrefix(rawToken),
       sha256Hash: this.sha256(rawToken),
       createdAt: new Date().toISOString(),
       lastUsedAt: null,
@@ -294,17 +363,76 @@ export class SecurityManager {
   }
 
   public authenticateWorkerToken(rawToken: string | null | undefined): { keyId: string; label: string } | null {
-    if (!rawToken || rawToken.length < 12 || !rawToken.startsWith('pwk_')) return null;
+    const result = this.checkWorkerToken(rawToken);
+    return result.ok ? { keyId: result.keyId, label: result.label } : null;
+  }
+
+  private checkWorkerToken(
+    rawToken: string | null | undefined,
+  ): { ok: true; keyId: string; label: string } | { ok: false; code: WorkerAuthFailureCode; keyId?: string } {
+    if (!rawToken) return { ok: false, code: 'WORKER_TOKEN_MISSING' };
+    if (rawToken.length < 12 || !rawToken.startsWith('pwk_')) return { ok: false, code: 'WORKER_TOKEN_INVALID' };
     const tokenHash = this.sha256(rawToken);
-    for (const key of this.persisted.workerTokens) {
-      if (key.revokedAt) continue;
-      if (this.constantTimeEquals(tokenHash, key.sha256Hash)) {
-        key.lastUsedAt = new Date().toISOString();
-        this.saveAuthFile();
-        return { keyId: key.id, label: key.label };
-      }
+    let key = this.persisted.workerTokens.find((k) => this.constantTimeEquals(tokenHash, k.sha256Hash));
+    const keyId = key?.id || this.verifySignedWorkerToken(rawToken);
+    if (!keyId) return { ok: false, code: 'WORKER_TOKEN_INVALID' };
+    // Revocations saved on a temporary disk are lost with it; this list keeps them in force.
+    const revokedIds = (process.env.REVOKED_WORKER_TOKEN_IDS || '').split(',').map((id) => id.trim());
+    if (key?.revokedAt || revokedIds.includes(keyId)) return { ok: false, code: 'WORKER_TOKEN_REVOKED', keyId };
+    if (!key) {
+      // Genuine token whose record was lost with a temporary disk. Restore it so it can be listed and revoked.
+      key = {
+        id: keyId,
+        label: 'Android Perchance Worker (restored)',
+        prefix: this.workerTokenPrefix(rawToken),
+        sha256Hash: tokenHash,
+        createdAt: new Date().toISOString(),
+        lastUsedAt: null,
+        revokedAt: null,
+      };
+      this.persisted.workerTokens.unshift(key);
+      this.logger('warn', 'Restored a device token record that was missing from storage', { keyId });
     }
-    return null;
+    key.lastUsedAt = new Date().toISOString();
+    this.saveAuthFile();
+    return { ok: true, keyId: key.id, label: key.label };
+  }
+
+  /** Returns the key ID when this server's secret signed the token, else null. */
+  private verifySignedWorkerToken(rawToken: string): string | null {
+    const match = /^pwk_(v2\.([a-f0-9-]{12})\.[A-Za-z0-9_-]{32})\.([A-Za-z0-9_-]{43})$/.exec(rawToken);
+    if (!match) return null;
+    const [, body, idPart, signature] = match;
+    return this.constantTimeEquals(signature, this.sign('worker-token', body)) ? `wrk_${idPart}` : null;
+  }
+
+  private workerTokenPrefix(rawToken: string): string {
+    return `${rawToken.slice(0, 12)}…`;
+  }
+
+  public getLastWorkerAuthFailure(): WorkerAuthFailure | null {
+    return this.lastWorkerAuthFailure ? { ...this.lastWorkerAuthFailure } : null;
+  }
+
+  /** A binding loaded from disk at startup means this worker was registered with an earlier process. */
+  public wasWorkerKnownAtBoot(workerId: string): boolean {
+    return this.workerIdsKnownAtBoot.has(workerId);
+  }
+
+  private noteWorkerAuthFailure(code: WorkerAuthFailureCode, details: Record<string, unknown>): void {
+    const now = Date.now();
+    if (code !== 'WORKER_TOKEN_MISSING') {
+      const prev = this.lastWorkerAuthFailure;
+      this.lastWorkerAuthFailure = {
+        code,
+        at: new Date(now).toISOString(),
+        count: prev?.code === code ? prev.count + 1 : 1,
+      };
+    }
+    // A phone holding a dead token retries every 30s; keep one saved entry per 5 minutes per code.
+    const recentlySaved = now - (this.failureLoggedAt.get(code) || 0) < 5 * 60_000;
+    if (!recentlySaved) this.failureLoggedAt.set(code, now);
+    this.logger('warn', 'Worker request rejected', { code, ...details }, { traceOnly: recentlySaved });
   }
 
   /** Verify and persistently bind a workerId to its owning pwk_ token keyId.
@@ -322,10 +450,14 @@ export class SecurityManager {
       return { ok: false, error: 'Invalid workerId format.' };
     }
     if (trimmed.startsWith('wrk_') && trimmed !== keyId) {
+      this.noteWorkerAuthFailure('WORKER_OWNERSHIP_DENIED', { keyId, workerId: trimmed });
       return { ok: false, error: 'Supplied workerId does not belong to this device token.' };
     }
-    const existingOwner = this.persisted.workerBindings[trimmed];
+    const existingOwner = Object.hasOwn(this.persisted.workerBindings, trimmed)
+      ? this.persisted.workerBindings[trimmed]
+      : undefined;
     if (existingOwner && existingOwner !== keyId) {
+      this.noteWorkerAuthFailure('WORKER_OWNERSHIP_DENIED', { keyId, workerId: trimmed });
       return { ok: false, error: 'This workerId is already bound to a different device token.' };
     }
     if (!existingOwner) {
@@ -336,14 +468,19 @@ export class SecurityManager {
   }
 
   public requireWorkerAuth = (req: Request, res: Response, next: NextFunction): void => {
-    const context = this.authenticateWorkerToken(this.extractBearerToken(req));
-    if (!context) {
+    const result = this.checkWorkerToken(this.extractBearerToken(req));
+    if (!result.ok) {
+      this.noteWorkerAuthFailure(result.code, { path: req.path, ...(result.keyId ? { keyId: result.keyId } : {}) });
       res.status(401).json({
         error: 'Valid device worker Bearer token (pwk_...) required.',
+        code: result.code,
       });
       return;
     }
-    (req as Request & { workerAuth?: { keyId: string; label: string } }).workerAuth = context;
+    (req as Request & { workerAuth?: { keyId: string; label: string } }).workerAuth = {
+      keyId: result.keyId,
+      label: result.label,
+    };
     next();
   };
 
@@ -354,8 +491,7 @@ export class SecurityManager {
       return { method: 'env_token', label: 'MCP_AUTH_TOKEN' };
     }
     const tokenHash = this.sha256(rawToken);
-    this.pruneExpiredSessions();
-    if (this.sessions.has(tokenHash)) {
+    if (this.verifySession(rawToken)) {
       return { method: 'session', label: 'Web Console Session' };
     }
     for (const key of this.persisted.apiKeys) {
@@ -405,9 +541,7 @@ export class SecurityManager {
   public authenticateSessionCookie(req: Request): AuthContext | null {
     const rawToken = this.extractSessionCookie(req);
     if (!rawToken) return null;
-    const tokenHash = this.sha256(rawToken);
-    this.pruneExpiredSessions();
-    if (this.sessions.has(tokenHash)) {
+    if (this.verifySession(rawToken)) {
       return { method: 'session', label: 'Web Console Session' };
     }
     return null;
