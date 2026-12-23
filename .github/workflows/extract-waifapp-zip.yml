@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'waifapp-project.zip'
-      - '.github/workflows/extract-waifapp-zip.yml'
   workflow_dispatch:
 
 permissions:
