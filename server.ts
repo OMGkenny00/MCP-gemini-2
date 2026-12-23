@@ -307,7 +307,9 @@ export function createBridgeApp(opts?: {
   });
 
   app.get('/api/auth/status', (req: Request, res: Response) => {
-    const authCtx = security.authenticateToken(security.extractBearerToken(req));
+    const authCtx =
+      security.authenticateToken(security.extractBearerToken(req)) ||
+      security.authenticateSessionCookie(req);
     const status: AuthStatusResponse = {
       setupRequired: security.isSetupRequired(),
       envTokenConfigured: security.isEnvTokenConfigured(),
@@ -322,6 +324,7 @@ export function createBridgeApp(opts?: {
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
     try {
       const { sessionToken } = security.claimAdminPasscode(passcode);
+      security.setSessionCookie(req, res, sessionToken);
       store.log('info', 'auth', 'Initial admin passcode claimed.');
       res.status(201).json({ sessionToken, authMethod: 'session' });
     } catch (err) {
@@ -336,6 +339,7 @@ export function createBridgeApp(opts?: {
       res.status(401).json({ error: 'Invalid passcode or token.' });
       return;
     }
+    security.setSessionCookie(req, res, result.sessionToken);
     res.json({ sessionToken: result.sessionToken, authMethod: 'session' });
   });
 
@@ -514,11 +518,18 @@ export function createBridgeApp(opts?: {
 
   // --- AUTHENTICATED REST API ---
   const api = express.Router();
-  api.use(security.requireAuth);
+  api.use(security.requireConsoleAuth(allowedOrigins));
+
+  api.post('/mcp/test', (req: Request, res: Response) => {
+    void mcpHandler(req, res);
+  });
 
   api.post('/auth/logout', (req: Request, res: Response) => {
-    const token = security.extractBearerToken(req);
-    if (token) security.revokeSession(token);
+    const bearerToken = security.extractBearerToken(req);
+    const cookieToken = security.extractSessionCookie(req);
+    if (bearerToken) security.revokeSession(bearerToken);
+    if (cookieToken) security.revokeSession(cookieToken);
+    security.clearSessionCookie(req, res);
     res.json({ ok: true });
   });
 
@@ -528,6 +539,11 @@ export function createBridgeApp(opts?: {
     try {
       security.rotateAdminPasscode(currentPasscode, newPasscode);
       const nextSession = security.loginWithPasscode(newPasscode);
+      if (nextSession?.sessionToken) {
+        security.setSessionCookie(req, res, nextSession.sessionToken);
+      } else {
+        security.clearSessionCookie(req, res);
+      }
       store.log('warn', 'auth', 'Admin passcode rotated; prior sessions cleared.');
       res.json({ ok: true, sessionToken: nextSession?.sessionToken || null });
     } catch (err) {

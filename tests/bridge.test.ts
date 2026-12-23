@@ -987,3 +987,406 @@ describe('T1: Standalone Browser Bridge Script Contract Simulation (NOT a real P
     assert.match(String(errPost!.body.error), /Simulated Perchance error/);
   });
 });
+
+describe('Worker identity rotation & Clear reset regression', () => {
+  let tmpDir: string;
+  let server: http.Server;
+  let baseUrl: string;
+  let sessionToken: string;
+  let tokenA: string;
+  let tokenB: string;
+  let bridge: ReturnType<typeof createBridgeApp>;
+
+  before(async () => {
+    delete process.env.MCP_AUTH_TOKEN;
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'perchance-worker-rot-'));
+    bridge = createBridgeApp({ dataDir: tmpDir, snapshotRoot: process.cwd() });
+    server = http.createServer(bridge.app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address() as { port: number };
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    const setup = await jsonFetch(`${baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      body: { passcode: 'RotateTestPass!11' },
+    });
+    sessionToken = ((await setup.json()) as { sessionToken: string }).sessionToken;
+
+    const wA = await jsonFetch(`${baseUrl}/api/auth/worker-tokens`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sessionToken}` },
+      body: { label: 'Token A' },
+    });
+    tokenA = ((await wA.json()) as { rawToken: string }).rawToken;
+
+    const wB = await jsonFetch(`${baseUrl}/api/auth/worker-tokens`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sessionToken}` },
+      body: { label: 'Token B' },
+    });
+    tokenB = ((await wB.json()) as { rawToken: string }).rawToken;
+  });
+
+  after(async () => {
+    await bridge.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('rotates workerId on token change, keeps it when unchanged, resets it on Clear, persists before first heartbeat, and succeeds against real server ownership checks', async () => {
+    const scriptPath = path.resolve(process.cwd(), 'src', 'mcp-worker-bridge.js');
+    const code = fs.readFileSync(scriptPath, 'utf8');
+
+    const storage = new Map<string, string>();
+    const elements: Array<{
+      tag: string;
+      id: string;
+      type: string;
+      placeholder: string;
+      value: string;
+      textContent: string;
+      innerHTML: string;
+      dataset: Record<string, string>;
+      style: { cssText: string; display: string };
+      children: unknown[];
+      onclick: null | (() => void);
+      appendChild: (c: unknown) => unknown;
+    }> = [];
+    const makeEl = (tag: string) => {
+      const el = {
+        tag,
+        id: '',
+        type: '',
+        placeholder: '',
+        value: '',
+        textContent: '',
+        innerHTML: '',
+        dataset: {} as Record<string, string>,
+        style: { cssText: '', display: '' },
+        children: [] as unknown[],
+        onclick: null as null | (() => void),
+        appendChild(c: unknown) {
+          this.children.push(c);
+          return c;
+        },
+      };
+      elements.push(el);
+      return el;
+    };
+
+    const heartbeats: Array<{
+      workerIdInBody: string;
+      workerIdInStorageAtSend: string;
+      tokenUsed: string;
+      status: number;
+    }> = [];
+
+    const sandbox: Record<string, unknown> = {
+      URL,
+      console,
+      setTimeout,
+      clearTimeout,
+      setInterval: () => 1,
+      clearInterval: () => {},
+      AbortController,
+      navigator: { userAgent: 'RotationRegressionMock/1.0' },
+      localStorage: {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => storage.set(k, v),
+      },
+      document: {
+        readyState: 'complete',
+        hidden: false,
+        body: makeEl('body'),
+        createElement: makeEl,
+        addEventListener: () => {},
+      },
+      addEventListener: () => {},
+      fetch: async (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => {
+        if (url.endsWith('/api/worker/heartbeat')) {
+          const body = JSON.parse(init?.body || '{}') as { workerId: string };
+          const saved = JSON.parse(storage.get('waMcpWorkerBridgeConfigV1') || '{}') as { workerId?: string };
+          const resp = await fetch(url, init);
+          heartbeats.push({
+            workerIdInBody: body.workerId,
+            workerIdInStorageAtSend: saved.workerId || '',
+            tokenUsed: init?.headers?.Authorization || '',
+            status: resp.status,
+          });
+          return resp;
+        }
+        // Yield asynchronously and respect AbortSignal so pollLoop never tight-spins the event loop
+        return new Promise((resolve, reject) => {
+          const t = setTimeout(() => resolve({ ok: true, status: 204, text: async () => '' }), 50);
+          if (init?.signal) {
+            if (init.signal.aborted) {
+              clearTimeout(t);
+              reject(new Error('aborted'));
+              return;
+            }
+            init.signal.addEventListener(
+              'abort',
+              () => {
+                clearTimeout(t);
+                reject(new Error('aborted'));
+              },
+              { once: true },
+            );
+          }
+        });
+      },
+    };
+    sandbox.window = sandbox;
+
+    vm.runInNewContext(code, sandbox);
+
+    const handle = sandbox.waMcpWorkerBridge as {
+      getState: () => { enabled: boolean; workerId: string };
+      configure: (opts: { relayUrl?: string; deviceToken?: string; deviceLabel?: string }) => void;
+      disable: () => void;
+    };
+
+    try {
+      const urlInput = elements.find((e) => e.tag === 'input' && e.type === 'url')!;
+      const tokenInput = elements.find((e) => e.tag === 'input' && e.type === 'password')!;
+      const buttons = elements.filter((e) => e.tag === 'button');
+      const enableBtn = buttons.find((e) => e.textContent === 'Enable Bridge')!;
+      const clearBtn = buttons.find((e) => e.textContent === 'Clear')!;
+      assert.ok(urlInput && tokenInput && enableBtn && clearBtn);
+
+      const initialWorkerId = handle.getState().workerId;
+      assert.ok(initialWorkerId.startsWith('android_'));
+
+      // 1. First enable with Token A rotates from initial blank-token ID, persists BEFORE heartbeat, and succeeds (200)
+      urlInput.value = baseUrl;
+      tokenInput.value = tokenA;
+      enableBtn.onclick!();
+      await new Promise((r) => setTimeout(r, 40));
+
+      const workerIdA = handle.getState().workerId;
+      assert.notEqual(workerIdA, initialWorkerId);
+      assert.equal(heartbeats.length, 1);
+      assert.equal(heartbeats[0].workerIdInBody, workerIdA);
+      assert.equal(heartbeats[0].workerIdInStorageAtSend, workerIdA);
+      assert.equal(heartbeats[0].tokenUsed, `Bearer ${tokenA}`);
+      assert.equal(heartbeats[0].status, 200);
+
+      // 2. Disable and re-enable with the SAME unchanged Token A keeps exact same workerIdA
+      enableBtn.onclick!(); // disable
+      assert.equal(handle.getState().enabled, false);
+      assert.equal(handle.getState().workerId, workerIdA);
+
+      enableBtn.onclick!(); // re-enable unchanged token
+      await new Promise((r) => setTimeout(r, 40));
+      assert.equal(handle.getState().workerId, workerIdA);
+      assert.equal(heartbeats[1].workerIdInBody, workerIdA);
+      assert.equal(heartbeats[1].status, 200);
+
+      // 3. Configure with unchanged Token A also preserves workerIdA
+      handle.configure({ deviceToken: tokenA });
+      assert.equal(handle.getState().workerId, workerIdA);
+
+      // 4. Replace Token A -> Token B via UI rotates to fresh workerIdB, persists BEFORE heartbeat, and gets 200
+      handle.disable();
+      tokenInput.value = tokenB;
+      enableBtn.onclick!();
+      await new Promise((r) => setTimeout(r, 40));
+
+      const workerIdB = handle.getState().workerId;
+      assert.notEqual(workerIdB, workerIdA);
+      const hbB = heartbeats[heartbeats.length - 1];
+      assert.equal(hbB.workerIdInBody, workerIdB);
+      assert.equal(hbB.workerIdInStorageAtSend, workerIdB);
+      assert.equal(hbB.tokenUsed, `Bearer ${tokenB}`);
+      assert.equal(hbB.status, 200);
+
+      // 5. Server ownership check MUST remain strict: Token B replaying workerIdA is still 403
+      const replayResp = await jsonFetch(`${baseUrl}/api/worker/heartbeat`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenB}` },
+        body: { workerId: workerIdA },
+      });
+      assert.equal(replayResp.status, 403);
+
+      // 6. configure() replacing Token B -> Token A rotates to fresh workerIdC
+      handle.disable();
+      handle.configure({ deviceToken: tokenA });
+      const workerIdC = handle.getState().workerId;
+      assert.notEqual(workerIdC, workerIdB);
+      assert.notEqual(workerIdC, workerIdA);
+      const savedAfterCfg = JSON.parse(storage.get('waMcpWorkerBridgeConfigV1') || '{}') as { workerId: string };
+      assert.equal(savedAfterCfg.workerId, workerIdC);
+
+      // 7. Clear resets relayUrl, deviceToken, inputs, enabled, and rotates workerId
+      clearBtn.onclick!();
+      const workerIdAfterClear = handle.getState().workerId;
+      assert.notEqual(workerIdAfterClear, workerIdC);
+      assert.equal(handle.getState().enabled, false);
+      assert.equal(urlInput.value, '');
+      assert.equal(tokenInput.value, '');
+      const savedAfterClear = JSON.parse(storage.get('waMcpWorkerBridgeConfigV1') || '{}') as {
+        enabled: boolean;
+        relayUrl: string;
+        deviceToken: string;
+        workerId: string;
+      };
+      assert.equal(savedAfterClear.enabled, false);
+      assert.equal(savedAfterClear.relayUrl, '');
+      assert.equal(savedAfterClear.deviceToken, '');
+      assert.equal(savedAfterClear.workerId, workerIdAfterClear);
+    } finally {
+      handle.disable();
+    }
+  });
+});
+
+describe('Admin session cookie refresh persistence & CSRF guard', () => {
+  let tmpDir: string;
+  let server: http.Server;
+  let baseUrl: string;
+  let bridge: ReturnType<typeof createBridgeApp>;
+
+  before(async () => {
+    delete process.env.MCP_AUTH_TOKEN;
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'perchance-cookie-auth-'));
+    bridge = createBridgeApp({ dataDir: tmpDir, snapshotRoot: process.cwd() });
+    server = http.createServer(bridge.app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address() as { port: number };
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+  });
+
+  after(async () => {
+    await bridge.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('persists console login across refreshes with HttpOnly SameSite=Lax cookie, blocks /mcp cookie auth, enforces CSRF origin check, and clears on logout', async () => {
+    // 1. Setup issues HttpOnly, SameSite=Lax, Path=/ session cookie
+    const setupResp = await jsonFetch(`${baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      body: { passcode: 'CookiePass!123' },
+    });
+    assert.equal(setupResp.status, 201);
+    const setupCookieHeader = setupResp.headers.get('set-cookie') || '';
+    assert.match(setupCookieHeader, /pmcp_session=psess_/);
+    assert.match(setupCookieHeader, /HttpOnly/i);
+    assert.match(setupCookieHeader, /SameSite=Lax/i);
+    assert.match(setupCookieHeader, /Path=\//i);
+    assert.match(setupCookieHeader, /Max-Age=86400/i);
+    const cookiePair = setupCookieHeader.split(';')[0];
+
+    // 2. HTTPS forwarded proto adds Secure attribute on login
+    const loginHttpsResp = await jsonFetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'X-Forwarded-Proto': 'https' },
+      body: { passcode: 'CookiePass!123' },
+    });
+    assert.equal(loginHttpsResp.status, 200);
+    const loginCookieHeader = loginHttpsResp.headers.get('set-cookie') || '';
+    assert.match(loginCookieHeader, /Secure/i);
+    const activeCookiePair = loginCookieHeader.split(';')[0];
+    assert.notEqual(activeCookiePair, cookiePair);
+
+    // 3. Simulated page refresh: ONLY Cookie header (no Authorization header)
+    const statusResp = await fetch(`${baseUrl}/api/auth/status`, {
+      headers: { Cookie: activeCookiePair },
+    });
+    assert.equal(statusResp.status, 200);
+    const statusJson = (await statusResp.json()) as { authenticated: boolean; authMethod: string };
+    assert.equal(statusJson.authenticated, true);
+    assert.equal(statusJson.authMethod, 'session');
+
+    const settingsResp = await fetch(`${baseUrl}/api/settings`, {
+      headers: { Cookie: activeCookiePair },
+    });
+    assert.equal(settingsResp.status, 200);
+
+    // 4. Console MCP tester works after refresh via /api/mcp/test with Cookie
+    const mcpTestResp = await jsonFetch(`${baseUrl}/api/mcp/test`, {
+      method: 'POST',
+      headers: {
+        Cookie: activeCookiePair,
+        Origin: baseUrl,
+        Accept: 'application/json, text/event-stream',
+      },
+      body: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+    });
+    assert.equal(mcpTestResp.status, 200);
+
+    // 5. /mcp endpoint remains strictly Bearer-only (rejects cookie-only requests)
+    const mcpCookieOnly = await jsonFetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        Cookie: activeCookiePair,
+        Accept: 'application/json, text/event-stream',
+      },
+      body: { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    });
+    assert.equal(mcpCookieOnly.status, 401);
+
+    // 6. Cookie containing pmcp_ API key is rejected
+    const keyResp = await jsonFetch(`${baseUrl}/api/auth/keys`, {
+      method: 'POST',
+      headers: { Cookie: activeCookiePair, Origin: baseUrl },
+      body: { label: 'Cookie Rejection Check' },
+    });
+    assert.equal(keyResp.status, 201);
+    const rawMcpKey = ((await keyResp.json()) as { rawToken: string }).rawToken;
+    const spoofCookie = await fetch(`${baseUrl}/api/settings`, {
+      headers: { Cookie: `pmcp_session=${encodeURIComponent(rawMcpKey)}` },
+    });
+    assert.equal(spoofCookie.status, 401);
+
+    // 7. Cross-origin mutating cookie request is blocked by CSRF guard (403)
+    const csrfBlocked = await jsonFetch(`${baseUrl}/api/settings`, {
+      method: 'PATCH',
+      headers: { Cookie: activeCookiePair, Origin: 'https://evil.example.com' },
+      body: { executionMode: 'worker_relay' },
+    });
+    assert.equal(csrfBlocked.status, 403);
+
+    // Same-origin mutating cookie request succeeds (200)
+    const sameOriginOk = await jsonFetch(`${baseUrl}/api/settings`, {
+      method: 'PATCH',
+      headers: { Cookie: activeCookiePair, Origin: baseUrl },
+      body: { executionMode: 'worker_relay' },
+    });
+    assert.equal(sameOriginOk.status, 200);
+
+    // 8. Logout revokes session server-side and clears cookie (Max-Age=0)
+    const logoutResp = await jsonFetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Cookie: activeCookiePair, Origin: baseUrl },
+    });
+    assert.equal(logoutResp.status, 200);
+    assert.match(logoutResp.headers.get('set-cookie') || '', /Max-Age=0/i);
+
+    const statusAfterLogout = await fetch(`${baseUrl}/api/auth/status`, {
+      headers: { Cookie: activeCookiePair },
+    });
+    const afterLogoutJson = (await statusAfterLogout.json()) as { authenticated: boolean; authMethod: string };
+    assert.equal(afterLogoutJson.authenticated, false);
+    assert.equal(afterLogoutJson.authMethod, 'none');
+
+    // 9. Rotate passcode revokes prior cookie and issues fresh HttpOnly cookie
+    const rotateResp = await jsonFetch(`${baseUrl}/api/auth/rotate-passcode`, {
+      method: 'POST',
+      headers: { Cookie: cookiePair, Origin: baseUrl },
+      body: { currentPasscode: 'CookiePass!123', newPasscode: 'RotatedPass!456' },
+    });
+    assert.equal(rotateResp.status, 200);
+    const rotatedCookieHeader = rotateResp.headers.get('set-cookie') || '';
+    assert.match(rotatedCookieHeader, /pmcp_session=psess_/);
+    assert.match(rotatedCookieHeader, /HttpOnly/i);
+    const rotatedCookiePair = rotatedCookieHeader.split(';')[0];
+
+    const oldStatus = await fetch(`${baseUrl}/api/auth/status`, { headers: { Cookie: cookiePair } });
+    assert.equal(((await oldStatus.json()) as { authenticated: boolean }).authenticated, false);
+
+    const newStatus = await fetch(`${baseUrl}/api/auth/status`, { headers: { Cookie: rotatedCookiePair } });
+    assert.equal(((await newStatus.json()) as { authenticated: boolean }).authenticated, true);
+  });
+});
+

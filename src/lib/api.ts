@@ -29,7 +29,8 @@ export interface SnapshotPayload {
   bodyProfiles: Record<string, unknown>;
 }
 
-// Keep auth token strictly in JS memory (never localStorage/sessionStorage).
+// Keep optional Bearer token strictly in JS memory (never localStorage/sessionStorage);
+// normal page refreshes stay signed in via the server-set HttpOnly session cookie.
 let memoryToken: string | null = null;
 
 export function setMemoryAuthToken(token: string | null): void {
@@ -48,7 +49,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (memoryToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${memoryToken}`);
   }
-  const resp = await fetch(path, { ...init, headers });
+  const resp = await fetch(path, { ...init, headers, credentials: 'same-origin' });
   const text = await resp.text();
   let data: unknown = null;
   try {
@@ -189,8 +190,9 @@ export const api = {
   getLogs: (limit = 100) => request<{ logs: LogEntry[] }>(`/api/logs?limit=${limit}`),
 
   callMcpRpc: async (method: string, params?: Record<string, unknown>) => {
-    const resp = await fetch('/mcp', {
+    const resp = await fetch('/api/mcp/test', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json, text/event-stream',

@@ -571,6 +571,36 @@
     setStatus('disabled', 'Bridge disabled', null);
   }
 
+  function rotateWorkerId() {
+    var prevId = config.workerId;
+    var nextId = generateWorkerId();
+    while (nextId === prevId) {
+      nextId = generateWorkerId();
+    }
+    config.workerId = nextId;
+    return nextId;
+  }
+
+  function applyTokenAndIdentity(nextToken) {
+    var cleanNext = typeof nextToken === 'string' ? nextToken.trim() : '';
+    if (cleanNext && cleanNext !== config.deviceToken) {
+      rotateWorkerId();
+    }
+    config.deviceToken = cleanNext;
+  }
+
+  function resetConfig() {
+    stopBridge();
+    config.relayUrl = '';
+    config.deviceToken = '';
+    rotateWorkerId();
+    if (state.ui) {
+      if (state.ui.urlInput) state.ui.urlInput.value = '';
+      if (state.ui.tokenInput) state.ui.tokenInput.value = '';
+    }
+    saveConfig();
+  }
+
   function updateUi() {
     if (!state.ui) return;
     var u = state.ui;
@@ -638,7 +668,7 @@
     enableBtn.style.cssText = 'flex:1;padding:7px;border-radius:4px;border:0;background:#1d4ed8;color:#fff;font-weight:600;font-size:11px;cursor:pointer;';
     enableBtn.onclick = function () {
       config.relayUrl = urlInput.value.trim();
-      config.deviceToken = tokenInput.value.trim();
+      applyTokenAndIdentity(tokenInput.value);
       config.deviceLabel = labelInput.value.trim() || 'Android WaifApp Tab';
       saveConfig();
       if (state.enabled) stopBridge();
@@ -649,12 +679,7 @@
     clearBtn.textContent = 'Clear';
     clearBtn.style.cssText = 'padding:7px 10px;border-radius:4px;border:1px solid #475569;background:#1e293b;color:#cbd5e1;font-size:11px;cursor:pointer;';
     clearBtn.onclick = function () {
-      stopBridge();
-      config.relayUrl = '';
-      config.deviceToken = '';
-      urlInput.value = '';
-      tokenInput.value = '';
-      saveConfig();
+      resetConfig();
     };
     row.appendChild(enableBtn);
     row.appendChild(clearBtn);
@@ -692,7 +717,7 @@
     doc.body.appendChild(panel);
     doc.body.appendChild(iframeHost);
 
-    state.ui = { toggleBtn, panel, statusText, enableBtn, lastJob, errorText, iframeHost };
+    state.ui = { toggleBtn, panel, statusText, enableBtn, urlInput, tokenInput, lastJob, errorText, iframeHost };
     updateUi();
   }
 
@@ -710,10 +735,11 @@
     configure: function (opts) {
       if (!opts) return;
       if (typeof opts.relayUrl === 'string') config.relayUrl = opts.relayUrl.trim();
-      if (typeof opts.deviceToken === 'string') config.deviceToken = opts.deviceToken.trim();
+      if (typeof opts.deviceToken === 'string') applyTokenAndIdentity(opts.deviceToken);
       if (typeof opts.deviceLabel === 'string') config.deviceLabel = opts.deviceLabel.trim();
       saveConfig();
     },
+    clear: resetConfig,
     enable: startBridge,
     disable: stopBridge,
     executeJobForTest: executeJob,

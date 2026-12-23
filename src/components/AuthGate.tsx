@@ -63,7 +63,7 @@ export function AuthGate({ authStatus, onAuthenticated }: AuthGateProps) {
           {isSetup
             ? 'No MCP_AUTH_TOKEN is set. Set a local admin passcode (8+ characters) to lock this instance and mint API keys for ChatGPT.'
             : authStatus.envTokenConfigured
-              ? 'Enter your MCP_AUTH_TOKEN (or claimed passcode) to open the console. Tokens remain in memory only.'
+              ? 'Enter your MCP_AUTH_TOKEN (or claimed passcode) to open the console. Sessions persist via an HttpOnly cookie.'
               : 'Enter your admin passcode to manage WaifApp settings, inspect experiments, and mint MCP API keys.'}
         </p>
 
@@ -127,7 +127,7 @@ export function AuthGate({ authStatus, onAuthenticated }: AuthGateProps) {
         <div className="mt-6 pt-5 border-t border-slate-200 flex items-start gap-2.5 text-xs text-slate-500 leading-relaxed">
           <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
           <span>
-            Passcodes are hashed with scrypt and never stored in plain text. Browser session tokens live strictly in memory.
+            Passcodes are hashed with scrypt and never stored in plain text. Browser sessions use a secure HttpOnly cookie and never touch localStorage.
           </span>
         </div>
       </div>

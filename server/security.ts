@@ -34,10 +34,12 @@ export interface AuthContext {
   label?: string;
 }
 
+export const SESSION_COOKIE_NAME = 'pmcp_session';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 const SAFE_FILENAME_PATTERN = /^[a-zA-Z0-9._-]{1,80}$/;
 const SIGNED_URL_TTL_SECONDS = 3600;
+const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export class SecurityManager {
   private readonly authFilePath: string;
@@ -367,6 +369,96 @@ export class SecurityManager {
     return null;
   }
 
+  private isSecureRequest(req: Request): boolean {
+    if (req.secure) return true;
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    return forwardedProto === 'https';
+  }
+
+  public parseCookie(req: Request, name: string): string | null {
+    const rawHeader = req.headers.cookie;
+    if (!rawHeader || typeof rawHeader !== 'string') return null;
+    for (const part of rawHeader.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      const key = part.slice(0, idx).trim();
+      if (key !== name) continue;
+      const val = part.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(val);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  public extractSessionCookie(req: Request): string | null {
+    const val = this.parseCookie(req, SESSION_COOKIE_NAME);
+    if (!val || !val.startsWith('psess_')) return null;
+    return val;
+  }
+
+  public authenticateSessionCookie(req: Request): AuthContext | null {
+    const rawToken = this.extractSessionCookie(req);
+    if (!rawToken) return null;
+    const tokenHash = this.sha256(rawToken);
+    this.pruneExpiredSessions();
+    if (this.sessions.has(tokenHash)) {
+      return { method: 'session', label: 'Web Console Session' };
+    }
+    return null;
+  }
+
+  public setSessionCookie(req: Request, res: Response, sessionToken: string): void {
+    const parts = [
+      `${SESSION_COOKIE_NAME}=${encodeURIComponent(sessionToken)}`,
+      'HttpOnly',
+      'Path=/',
+      `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+      'SameSite=Lax',
+    ];
+    if (this.isSecureRequest(req)) {
+      parts.push('Secure');
+    }
+    res.append('Set-Cookie', parts.join('; '));
+  }
+
+  public clearSessionCookie(req: Request, res: Response): void {
+    const parts = [
+      `${SESSION_COOKIE_NAME}=`,
+      'HttpOnly',
+      'Path=/',
+      'Max-Age=0',
+      'SameSite=Lax',
+    ];
+    if (this.isSecureRequest(req)) {
+      parts.push('Secure');
+    }
+    res.append('Set-Cookie', parts.join('; '));
+  }
+
+  private isSameOriginCookieRequest(req: Request, allowedOrigins: string[] = []): boolean {
+    if (SAFE_HTTP_METHODS.has(req.method.toUpperCase())) return true;
+    const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+    if (secFetchSite === 'cross-site') return false;
+    const reqHost = String(req.headers.host || '').trim().toLowerCase();
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    const refererHeader = typeof req.headers.referer === 'string' ? req.headers.referer.trim() : '';
+    const candidate = originHeader || refererHeader;
+    if (!candidate) return true;
+    try {
+      const parsed = new URL(candidate);
+      if (allowedOrigins.includes(parsed.origin)) return true;
+      return Boolean(reqHost) && parsed.host.toLowerCase() === reqHost;
+    } catch {
+      return false;
+    }
+  }
+
   public extractBearerToken(req: Request): string | null {
     const authHeader = req.headers.authorization;
     if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
@@ -390,6 +482,35 @@ export class SecurityManager {
     }
     (req as Request & { authContext?: AuthContext }).authContext = context;
     next();
+  };
+
+  /** Console REST auth: accepts Bearer/X-API-Key OR HttpOnly psess_ session cookie (with CSRF origin check on mutations). */
+  public requireConsoleAuth = (allowedOrigins: string[] = []) => {
+    return (req: Request, res: Response, next: NextFunction): void => {
+      const bearerContext = this.authenticateToken(this.extractBearerToken(req));
+      if (bearerContext) {
+        (req as Request & { authContext?: AuthContext }).authContext = bearerContext;
+        next();
+        return;
+      }
+      const cookieContext = this.authenticateSessionCookie(req);
+      if (cookieContext) {
+        if (!this.isSameOriginCookieRequest(req, allowedOrigins)) {
+          res.status(403).json({
+            error: 'Cross-origin session request rejected.',
+            code: 'CSRF_ORIGIN_MISMATCH',
+          });
+          return;
+        }
+        (req as Request & { authContext?: AuthContext }).authContext = cookieContext;
+        next();
+        return;
+      }
+      res.status(401).json({
+        error: 'Authentication required. Sign in or provide a valid Authorization: Bearer token.',
+        setupRequired: this.isSetupRequired(),
+      });
+    };
   };
 
   public signImageUrl(imageId: string, baseUrl: string, ttlSeconds = SIGNED_URL_TTL_SECONDS): string {
