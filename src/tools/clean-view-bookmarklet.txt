@@ -1,0 +1,21 @@
+WaifApp bookmarklet ("clean view" without any third party)
+
+How to install on Android Chrome:
+1. Open the normal page: https://perchance.org/ekvbtwjhrq
+2. Chrome menu (⋮) -> star icon to bookmark the page. Name it: WaifApp clean
+3. Chrome menu (⋮) -> Bookmarks -> ⋮ next to "WaifApp clean" -> Edit
+4. Replace the URL field with the one-line code below -> Save
+5. Open the normal WaifApp page, then tap the "WaifApp clean" bookmark.
+   The page swaps to the fullscreen app frame: no Perchance button.
+   (Reloading or reopening the normal URL brings the button back;
+   tapping the bookmark again re-enters clean view.)
+
+Bookmark URL (single line, paste exactly):
+javascript:(function(){var f=document.createElement('iframe');f.src='https://null.perchance.org/ekvbtwjhrq';f.setAttribute('allow','fullscreen; clipboard-write; camera; microphone');f.allowFullscreen=true;f.style.cssText='position:fixed;inset:0;width:100%;height:100dvh;border:0;z-index:2147483647;background:#0b141a';document.documentElement.innerHTML='<head><title>WaifApp</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b141a"></head><body style="margin:0;overflow:hidden;background:#0b141a;overscroll-behavior:none"></body>';document.body.appendChild(f);})()
+
+Notes:
+- The app frame runs on the same subdomain origin as usual, so chats/storage are unchanged.
+- Perchance's button is removed with the page DOM; its scripts only show/hide the existing
+  element, they never recreate it, so it stays gone until you reload the normal page.
+- If a future Perchance update recreates the button, this bookmarklet stops working;
+  the in-app "Open clean view" wrapper route remains the fallback.

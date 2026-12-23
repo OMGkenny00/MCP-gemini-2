@@ -1,0 +1,592 @@
+POSE REGISTRY — WaifApp pose library (dedicated record; SPEC.md holds the method, this file holds RESULTS)
+Created 2026-12-23 (PASS11 campaign). Target: 500 verified poses with variations clothed > undressing > undressed > nsfw > extreme-nsfw.
+
+PROTOCOL (user 2026-12-23; supersedes SPEC fixed-seed revision for this campaign):
+- Bench: Frieren (char 2, thread 2), adult, locks seeded. Primary preset Anime (@animeImproved) with Bella Anime captions; Photo (@casualPhoto2026) with Bella Photos for cross-checks. Captions ALWAYS Bella-spat via messages+Bella matching the preset (root.aiTextPlugin with pp.builtins instructions + character context + pose intent), then assembled through waPreviewImageRequest (the normal chat cycle). No hand-written studio prompts.
+- Per pose: PASS = one seed run-through = base prompt + at least 2 prompt alterations (alterations are Bella re-asks with changed angle/framing/contact wording; the 3 captions are then FIXED prompt texts). Run base->alt1->alt2 on seed A. First clean image -> immediate confirm regen (same seed+prompt); confirm clean = REGISTERED with seed+caption+assembled prompt+image recorded. Confirm fail -> seed A discarded, continue with seed B using the SAME 3 prompts. No success on seed B run-through (incl. confirm) -> PARKED for later re-try. Max 2 passes (2 seeds) per campaign attempt.
+- Verdicts STRICT (SPEC rules): every visible hand visibly connects to its forearm (occluded hands only ok when arms visibly converge into occlusion); intended action/contact must actually happen (holding = hand holds it; sitting = body on surface; toe-tap = heel raised toe planted); no morphing, duplicated/missing limbs, extra/missing/fused digits, detached/floating parts, duplicated people; framing must match intent. Marginal = FAIL. Enlarged-crop inspection for hands/feet.
+- Dress rungs: clothed mechanics validated first; undressing/undressed/nsfw/extreme-nsfw variants tested per validated mechanic. Adult presets/character only for nsfw rungs (Frieren adult elf; NEVER chibi presets for nsfw/extreme — chibi stays SFW). Outfit-lock friction is logged, never bypassed by stripping identity/outfit text from assembly.
+- Poison findings logged in POISON LOG below with exact phrase + artifact. Legacy SPEC batch-1 verdicts carried in as REGISTERED-LEGACY / PARKED-LEGACY.
+
+SEED PLAN: deterministic per queue id: seedA = 918273645 + (id*2654435761 mod 2^31), seedB = seedA + 1013904223 (mod 2^32). Recorded at test time in each attempt line.
+
+ENTRY FORMAT:
+Q### | FAMILY | mechanic | dress | angle/framing | status: QUEUED/REGISTERED/PASS-n/PARKED | attempts: seed/prompt/verdict+defect | REGISTERED: preset, seed, guidance, caption, assembled-prompt-file, image file
+
+LEGACY (SPEC batch 1, Chloe + Anime, pre-campaign — counted toward 500):
+L-01 standing-wide even-weight arms-hang sundress | REGISTERED-LEGACY (strict re-audit pass; seed not recorded in SPEC)
+L-02 standing both-hands-on-hips sundress | REGISTERED-LEGACY (pass; seed not recorded in SPEC)
+L-03 standing legs-apart both-hands-on-hips | REGISTERED-LEGACY seed 739284156 + regen-confirmed
+L-04 standing arms-crossed | REGISTERED-LEGACY seed 135792468 + regen-confirmed (user verdict on grip hand)
+L-05 standing hands-behind-back | REGISTERED-LEGACY (strict re-audit pass)
+L-06 standing holding mug both hands | REGISTERED-LEGACY (pass after framing/thumb retries)
+L-07 sitting sofa-edge holding mug in lap | REGISTERED-LEGACY (pass; hands-on-thighs sitting remains PARKED-LEGACY)
+PARKED-LEGACY: one-hand-on-hip (free hanging hand deforms, 4 attempts); toe-tap (9 attempts, parked later-risk); overhead stretch laced-hands (parked later-risk); sitting hands-on-thighs (unresolved hand placement).
+
+QUEUE (500):
+Q001 | STANDING | even weight, arms hanging relaxed at sides, feet flat parallel | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q002 | STANDING | hip cocked, one knee soft-bent, both hands planted on hips | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q003 | STANDING | hip cocked, one knee soft-bent, hands clasped low in front | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q004 | STANDING | hip cocked, hands behind back, chin lifted proud | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q005 | STANDING | legs apart confident stance, both hands on hips, chin up | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q006 | STANDING | one hand on hip, other arm hanging relaxed | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q007 | STANDING | one hand on hip, other hand holding tote bag at side | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q008 | STANDING | arms crossed high under chest, weight even | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q009 | STANDING | arms crossed low at waist, one hand gripping opposite elbow | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q010 | STANDING | hands behind back, chest lifted, feet flat | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q011 | STANDING | hands behind head, elbows wide, chest lifted | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q012 | STANDING | one arm overhead bent behind head, other hand on thigh | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q013 | STANDING | both arms overhead stretch, fingers laced palms up (later-risk hands) | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q014 | STANDING | hands clasped low in front, fingers laced, shy gaze down | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q015 | STANDING | one wrist held by other hand low in front | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q016 | STANDING | holding coffee mug with both hands at waist, hip against kitchen counter | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q017 | STANDING | holding mug in one hand, other hand on hip | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q018 | STANDING | holding a book against chest with both hands | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q019 | STANDING | holding phone to ear, other hand on hip | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q020 | STANDING | holding phone low at waist looking down at it | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q021 | STANDING | selfie arm extended up holding phone (poison-test candidate) | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q022 | STANDING | leaning shoulder against doorframe, arms relaxed, one ankle crossed over other | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q023 | STANDING | standing in doorway, one hand flat on doorframe beside her | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q024 | STANDING | by window in sunlight, hand shading eyes looking out | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q025 | STANDING | mid-turn over-shoulder look back, walking | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q026 | STANDING | walking toward camera mid-stride, arms swinging naturally | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q027 | STANDING | one foot up on stair step, hands on knee of raised leg | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q028 | STANDING | tiptoe calf raise both feet, arms relaxed at sides | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q029 | STANDING | one foot forward heel raised toe-tap, hands behind back (toe-tap retry) | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q030 | STANDING | ankles crossed relaxed, hands clasped in front, gaze sideways | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q031 | STANDING | sitting-standing weight shift: both hands on thighs leaning slightly forward | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | REGISTERED 2026-12-23 (see RESULTS LOG)
+Q032 | STANDING | side bend stretch, one arm overhead reaching away, other hand on thigh | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q033 | STANDING | torso twist stretch, arms relaxed hanging | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q034 | STANDING | self-hug arms crossed tight, cold, shoulders hunched slightly | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q035 | STANDING | hands in hair lifting/tossing it, elbows wide | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q036 | STANDING | one hand in hair, other hand on hip, hip cocked | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q037 | STANDING | chin resting on fist, thinking pose, other arm crossed supporting elbow | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q038 | STANDING | cheek resting on one hand, other arm crossed under | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q039 | STANDING | prayer hands at chest, grateful expression, eyes soft | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q040 | STANDING | palms-up shrug, elbows bent, playful expression | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q041 | STANDING | waving mid-wave one hand raised, other hand on hip | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q042 | STANDING | beckoning with one finger curled, other hand on hip | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q043 | STANDING | holding umbrella overhead with one hand, other hand holding bag | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q044 | STANDING | carrying small tray with both hands at waist, restaurant | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q045 | STANDING | carrying laundry basket on one hip, other hand steadying it | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q046 | STANDING | holding watering can in one hand by plants, other hand on hip | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | PARKED (2 passes exhausted 2026-12-23; see RESULTS LOG)
+Q047 | STANDING | pushing against wall calf stretch, heel down | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q048 | STANDING | catching breath, wide stance bent forward hands on knees | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q049 | STANDING | stretching after waking on tiptoes, arms reaching up (later-risk hands) | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q050 | STANDING | laughing head tilted back, hands clasped low in front | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q051 | STANDING | eyes closed serene face to sun, arms relaxed out slightly | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | PARKED (2 passes exhausted 2026-12-23; see RESULTS LOG)
+Q052 | STANDING | profile stance, hand sliding down outer thigh, back arched slightly | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q053 | STANDING | back to camera over-shoulder look, hair over one shoulder | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q054 | STANDING | profile hips, shoulders turned to camera, hand on hip | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q055 | STANDING | hands on lower back arching slightly, head up | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q056 | STANDING | standing on step-stool reaching high shelf, one arm up | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q057 | STANDING | waiting impatient, arms relaxed, one foot tapping heel grounded | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q058 | STANDING | checking wristwatch, other hand on hip | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q059 | STANDING | blowing on hot mug held in both hands | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q060 | STANDING | hands flat on wall beside her, leaning slightly, profile | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q061 | STANDING | one hand flat on kitchen counter, hip cocked, other hand on hip | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | PARKED (2 passes exhausted 2026-12-23; see RESULTS LOG)
+Q062 | STANDING | shoe-trying: one foot raised on shoe rack edge, hands on hips | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q063 | STANDING | elevator waiting, tote on shoulder, arms relaxed | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q064 | STANDING | beach shoreline standing, feet in shallow water, hands on hips | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q065 | STANDING | pool edge standing, arms relaxed, wet hair over shoulder | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q066 | STANDING | bicycle beside her holding handlebar with one hand | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q067 | STANDING | car door open, one hand resting on roof, hip cocked | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q068 | STANDING | museum looking at painting, hands behind back | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q069 | STANDING | dog-walk holding leash low in one hand, other hand in pocket | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q070 | STANDING | snow street coat and scarf, hands in pockets (fingers hidden) | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q071 | STANDING | rain under awning, holding bag close with both hands | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q072 | STANDING | gym stretch by equipment, side bend with towel over shoulder | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q073 | STANDING | office presenting, one arm extended pointing (later-risk hand) | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q074 | STANDING | apron kitchen, spoon in one hand, other hand on hip | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q075 | STANDING | robe at home closed, holding mug both hands, morning | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q076 | STANDING | towel wrap after shower tasteful, one hand holding towel at chest | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q077 | STANDING | swimsuit beach stance, hands on hips | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q078 | STANDING | evening dress formal, hands clasped low in front, heels | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q079 | STANDING | pajamas morning, arms crossed hugging self, sleepy | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q080 | STANDING | sundress holding skirt hem out slightly with both hands | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q081 | STANDING | jeans and tee, both thumbs hooked in front pockets | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q082 | STANDING | hoodie, hands in kangaroo pocket, weight on one hip | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q083 | STANDING | blazer office, holding folder against chest with both hands | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q084 | STANDING | backpack strap on one shoulder, hands relaxed, station | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q085 | STANDING | suitcase handle held in one hand, other hand on hip, platform | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q086 | SITTING | upright chair, feet flat, hands resting flat on thighs | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q087 | SITTING | upright chair, feet flat, hands folded in lap | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q088 | SITTING | sofa edge leaning forward, elbows resting on knees, hands clasped hanging | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q089 | SITTING | sofa, leaning back, one arm along sofa backrest, legs crossed at knees | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q090 | SITTING | sideways on chair, legs to one side together, hands in lap | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q091 | SITTING | legs crossed at knees, hands on top knee and thigh | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q092 | SITTING | cross-legged on floor cushion, hands resting on knees palms down | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q093 | SITTING | side-saddle on chair, both legs to one side, hands on chair back and seat | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q094 | SITTING | knees up hugging legs on sofa, chin near knees, arms wrapped around shins | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q095 | SITTING | leans back on sofa armrest, legs along sofa, one arm behind head | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q096 | SITTING | leaning forward over table, chin resting on hands stacked | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q097 | SITTING | sitting at desk typing, hands on keyboard, feet flat | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q098 | SITTING | sitting at desk writing in notebook, one hand holding pen | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q099 | SITTING | on stairs, one knee up, arm resting on raised knee | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q100 | SITTING | on stairs, both knees up, arms wrapped around legs | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q101 | SITTING | bed edge sitting, feet flat on floor, hands beside hips on mattress | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q102 | SITTING | countertop sitting, legs dangling, hands gripping counter edge beside hips | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q103 | SITTING | floor back against sofa, knees bent feet flat, arms resting on knees | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q104 | SITTING | stool sitting, one foot on rung, elbows on thighs | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q105 | SITTING | backwards chair straddle kneeling on seat facing chair back, arms folded on top rail | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q106 | SITTING | one leg extended straight along sofa, other bent foot planted, leaning on armrest | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q107 | SITTING | window seat knees drawn up, forearm across knees, looking out | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q108 | SITTING | ottoman sitting, ankles crossed, holding mug both hands | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q109 | SITTING | piano bench upright, hands in lap, feet on pedals (no hands on keys) | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q110 | SITTING | yoga seated side bend on mat, one arm overhead | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q111 | SITTING | seated stretching forward reaching toes, legs straight together (later-risk) | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q112 | SITTING | chair sideways legs crossed at ankles, hands clasped in lap | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q113 | SITTING | rocking chair reclined slightly, hands in lap holding book open | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q114 | SITTING | vanity stool sitting, one hand holding hairbrush near hair | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q115 | SITTING | bathtub edge sitting, legs extended along tub rim, hands beside hips | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q116 | KNEELING-CROUCHING | kneeling upright both knees on floor, hands resting on thighs | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q117 | KNEELING-CROUCHING | kneeling leaning forward, hands flat on floor in front | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q118 | KNEELING-CROUCHING | one-knee proposal kneel, other foot planted, hands resting on raised thigh | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q119 | KNEELING-CROUCHING | side-sit kneel on floor, both legs folded to one side, hands on floor beside hip | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q120 | KNEELING-CROUCHING | crouching low heels down, arms resting on knees, hands clasped hanging | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q121 | KNEELING-CROUCHING | squatting resting elbows on knees, hands clasped | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q122 | KNEELING-CROUCHING | sitting back on heels seiza-style on cushion, hands flat on thighs | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q123 | KNEELING-CROUCHING | kneeling on bed leaning forward on forearms over pillow | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q124 | KNEELING-CROUCHING | gardening kneel on garden pad reaching forward with one hand | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q125 | KNEELING-CROUCHING | kneeling upright one hand on hip, other hand raised adjusting hair | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q126 | KNEELING-CROUCHING | crouching to tie shoe, one knee down, hands at foot (later-risk hands) | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q127 | KNEELING-CROUCHING | low crouch side profile, hands on front knee, looking ahead | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q128 | KNEELING-CROUCHING | kneeling both knees, torso twisted, hands clasped behind back | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q129 | KNEELING-CROUCHING | squatting heels raised, hands gripping knees | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q130 | LYING-RECLINING | on back on bed, arms by sides palms down, legs straight together | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q131 | LYING-RECLINING | on back on bed, one knee bent up foot flat, arms relaxed | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q132 | LYING-RECLINING | on side on bed, head propped on bent arm hand under cheek, legs stacked bent (pregnant-rest pose) | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q133 | LYING-RECLINING | on side curled hugging pillow against chest, knees bent | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q134 | LYING-RECLINING | stomach down on bed, chin resting on folded arms, lower legs bent up crossed at ankles | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q135 | LYING-RECLINING | reclining on sofa back against armrest, legs along cushions, holding book | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q136 | LYING-RECLINING | on grass blanket on back, one forearm shading eyes, other hand on stomach | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q137 | LYING-RECLINING | sprawled star-shaped on bed on back, arms out, eyes closed | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q138 | LYING-RECLINING | sitting up in bed leaning on headboard, knees bent, book in lap both hands | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q139 | LYING-RECLINING | on back on yoga mat stretching one arm overhead, other hand on stomach | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q140 | LYING-RECLINING | side lying on sofa facing camera, head on cushion arm, legs extended stacked | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q141 | LYING-RECLINING | stomach down on sofa reaching forward with one arm for remote | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q142 | LEANING-BENDING | bent over at waist hands on knees, straight back, looking at camera | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q143 | LEANING-BENDING | bent over kitchen counter reaching into low cabinet, one hand on counter | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q144 | LEANING-BENDING | leaning back against wall, one foot up flat on wall, arms crossed relaxed | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q145 | LEANING-BENDING | leaning on counter hip cocked, hands flat on counter, looking sideways | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q146 | LEANING-BENDING | leaning over bed smoothing blanket with both hands flat | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q147 | LEANING-BENDING | bending to pick up object from floor, knees soft, one hand reaching down | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q148 | LEANING-BENDING | leaning out of open window, forearms on sill, looking outside | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q149 | LEANING-BENDING | sliding down wall to seated, back against wall knees bent (sit-to-floor transition) | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q150 | LEANING-BENDING | leaning on balcony railing forearms resting, looking at view | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q151 | LEANING-BENDING | torso twist leaning on doorframe, one hand on frame | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q152 | LEANING-BENDING | bent over garden bed pulling weeds, one knee on ground pad | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q153 | LEANING-BENDING | leaning forward over table reaching for cup, other hand supporting on table | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q154 | LEANING-BENDING | against wall side profile arch, one hand flat on wall above head (later-risk) | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q155 | LEANING-BENDING | leaning on car hood forearms crossed, looking at camera | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q156 | MOVEMENT-ACTION | walking mid-stride sideways across room, arms swinging | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q157 | MOVEMENT-ACTION | turning back over shoulder mid-spin, hair flying | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q158 | MOVEMENT-ACTION | jogging in place high knees, arms bent pumping (later-risk) | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q159 | MOVEMENT-ACTION | hiking step up onto rock, arms out for balance | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q160 | MOVEMENT-ACTION | dancing spin skirt flare, arms out wide | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q161 | MOVEMENT-ACTION | reaching up for high shelf both arms, tiptoes | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q162 | MOVEMENT-ACTION | carrying tray overhead one hand, other hand on hip, waiter pose (later-risk) | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q163 | MOVEMENT-ACTION | playful jump landing crouch absorption, arms out | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q164 | MOVEMENT-ACTION | yoga tree pose one leg folded, palms pressed together at chest | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q165 | MOVEMENT-ACTION | yoga warrior II stance arms extended both sides level | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q166 | MOVEMENT-ACTION | downward dog yoga hands and feet planted hips high (later-risk) | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q167 | MOVEMENT-ACTION | seated spinal twist yoga on mat hands on opposite knee | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q168 | MOVEMENT-ACTION | tai chi slow push pose arms rounded forward | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q169 | MOVEMENT-ACTION | stretching side neck with dipping ear to shoulder hand guiding head | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q170 | MOVEMENT-ACTION | playing air guitar playful stance legs apart (later-risk hands) | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q171 | MOVEMENT-ACTION | jump rope mid-hop feet together arms down holding handles | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q172 | STANDING | even weight, arms hanging relaxed at sides, feet flat parallel | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q173 | STANDING | hip cocked, one knee soft-bent, both hands planted on hips | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q174 | STANDING | hip cocked, one knee soft-bent, hands clasped low in front | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q175 | STANDING | hip cocked, hands behind back, chin lifted proud | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q176 | STANDING | legs apart confident stance, both hands on hips, chin up | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | PARKED (2 passes exhausted 2026-12-23; see RESULTS LOG)
+Q177 | STANDING | one hand on hip, other arm hanging relaxed | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q178 | STANDING | one hand on hip, other hand holding tote bag at side | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q179 | STANDING | arms crossed high under chest, weight even | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q180 | STANDING | arms crossed low at waist, one hand gripping opposite elbow | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q181 | STANDING | hands behind back, chest lifted, feet flat | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | REGISTERED 2026-12-23 (see RESULTS LOG)
+Q182 | STANDING | hands behind head, elbows wide, chest lifted | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q183 | STANDING | one arm overhead bent behind head, other hand on thigh | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q184 | STANDING | both arms overhead stretch, fingers laced palms up (later-risk hands) | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q185 | STANDING | hands clasped low in front, fingers laced, shy gaze down | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q186 | STANDING | one wrist held by other hand low in front | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q187 | STANDING | holding coffee mug with both hands at waist, hip against kitchen counter | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q188 | STANDING | holding mug in one hand, other hand on hip | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q189 | STANDING | holding a book against chest with both hands | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q190 | STANDING | holding phone to ear, other hand on hip | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q191 | STANDING | holding phone low at waist looking down at it | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q192 | STANDING | selfie arm extended up holding phone (poison-test candidate) | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q193 | STANDING | leaning shoulder against doorframe, arms relaxed, one ankle crossed over other | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q194 | STANDING | standing in doorway, one hand flat on doorframe beside her | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q195 | STANDING | by window in sunlight, hand shading eyes looking out | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q196 | STANDING | mid-turn over-shoulder look back, walking | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q197 | STANDING | walking toward camera mid-stride, arms swinging naturally | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q198 | STANDING | one foot up on stair step, hands on knee of raised leg | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q199 | STANDING | tiptoe calf raise both feet, arms relaxed at sides | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q200 | STANDING | one foot forward heel raised toe-tap, hands behind back (toe-tap retry) | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q201 | STANDING | ankles crossed relaxed, hands clasped in front, gaze sideways | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q202 | STANDING | sitting-standing weight shift: both hands on thighs leaning slightly forward | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q203 | STANDING | side bend stretch, one arm overhead reaching away, other hand on thigh | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q204 | STANDING | torso twist stretch, arms relaxed hanging | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q205 | STANDING | self-hug arms crossed tight, cold, shoulders hunched slightly | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q206 | STANDING | hands in hair lifting/tossing it, elbows wide | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q207 | STANDING | one hand in hair, other hand on hip, hip cocked | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q208 | STANDING | chin resting on fist, thinking pose, other arm crossed supporting elbow | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q209 | STANDING | cheek resting on one hand, other arm crossed under | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q210 | STANDING | prayer hands at chest, grateful expression, eyes soft | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q211 | STANDING | palms-up shrug, elbows bent, playful expression | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | PARKED (2 passes exhausted 2026-12-23; see RESULTS LOG)
+Q212 | STANDING | waving mid-wave one hand raised, other hand on hip | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q213 | STANDING | beckoning with one finger curled, other hand on hip | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q214 | STANDING | holding umbrella overhead with one hand, other hand holding bag | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q215 | STANDING | carrying small tray with both hands at waist, restaurant | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q216 | STANDING | carrying laundry basket on one hip, other hand steadying it | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q217 | STANDING | holding watering can in one hand by plants, other hand on hip | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q218 | STANDING | pushing against wall calf stretch, heel down | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q219 | STANDING | catching breath, wide stance bent forward hands on knees | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q220 | STANDING | stretching after waking on tiptoes, arms reaching up (later-risk hands) | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q221 | STANDING | laughing head tilted back, hands clasped low in front | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q222 | STANDING | eyes closed serene face to sun, arms relaxed out slightly | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q223 | STANDING | profile stance, hand sliding down outer thigh, back arched slightly | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q224 | STANDING | back to camera over-shoulder look, hair over one shoulder | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q225 | STANDING | profile hips, shoulders turned to camera, hand on hip | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q226 | STANDING | hands on lower back arching slightly, head up | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q227 | STANDING | standing on step-stool reaching high shelf, one arm up | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q228 | STANDING | waiting impatient, arms relaxed, one foot tapping heel grounded | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q229 | STANDING | checking wristwatch, other hand on hip | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q230 | STANDING | blowing on hot mug held in both hands | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q231 | STANDING | hands flat on wall beside her, leaning slightly, profile | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q232 | STANDING | one hand flat on kitchen counter, hip cocked, other hand on hip | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q233 | STANDING | shoe-trying: one foot raised on shoe rack edge, hands on hips | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q234 | STANDING | elevator waiting, tote on shoulder, arms relaxed | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q235 | STANDING | beach shoreline standing, feet in shallow water, hands on hips | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q236 | STANDING | pool edge standing, arms relaxed, wet hair over shoulder | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q237 | STANDING | bicycle beside her holding handlebar with one hand | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q238 | STANDING | car door open, one hand resting on roof, hip cocked | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q239 | STANDING | museum looking at painting, hands behind back | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q240 | STANDING | dog-walk holding leash low in one hand, other hand in pocket | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q241 | STANDING | snow street coat and scarf, hands in pockets (fingers hidden) | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q242 | STANDING | rain under awning, holding bag close with both hands | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q243 | STANDING | gym stretch by equipment, side bend with towel over shoulder | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q244 | STANDING | office presenting, one arm extended pointing (later-risk hand) | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q245 | STANDING | apron kitchen, spoon in one hand, other hand on hip | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q246 | STANDING | robe at home closed, holding mug both hands, morning | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q247 | STANDING | towel wrap after shower tasteful, one hand holding towel at chest | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q248 | STANDING | swimsuit beach stance, hands on hips | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q249 | STANDING | evening dress formal, hands clasped low in front, heels | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q250 | STANDING | pajamas morning, arms crossed hugging self, sleepy | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q251 | STANDING | sundress holding skirt hem out slightly with both hands | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q252 | STANDING | jeans and tee, both thumbs hooked in front pockets | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q253 | STANDING | hoodie, hands in kangaroo pocket, weight on one hip | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q254 | STANDING | blazer office, holding folder against chest with both hands | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q255 | STANDING | backpack strap on one shoulder, hands relaxed, station | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q256 | STANDING | suitcase handle held in one hand, other hand on hip, platform | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q257 | SITTING | upright chair, feet flat, hands resting flat on thighs | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q258 | SITTING | upright chair, feet flat, hands folded in lap | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q259 | SITTING | sofa edge leaning forward, elbows resting on knees, hands clasped hanging | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q260 | SITTING | sofa, leaning back, one arm along sofa backrest, legs crossed at knees | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q261 | SITTING | sideways on chair, legs to one side together, hands in lap | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q262 | SITTING | legs crossed at knees, hands on top knee and thigh | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q263 | SITTING | cross-legged on floor cushion, hands resting on knees palms down | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q264 | SITTING | side-saddle on chair, both legs to one side, hands on chair back and seat | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q265 | SITTING | knees up hugging legs on sofa, chin near knees, arms wrapped around shins | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q266 | SITTING | leans back on sofa armrest, legs along sofa, one arm behind head | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q267 | SITTING | leaning forward over table, chin resting on hands stacked | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q268 | SITTING | sitting at desk typing, hands on keyboard, feet flat | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q269 | SITTING | sitting at desk writing in notebook, one hand holding pen | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q270 | SITTING | on stairs, one knee up, arm resting on raised knee | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q271 | SITTING | on stairs, both knees up, arms wrapped around legs | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q272 | SITTING | bed edge sitting, feet flat on floor, hands beside hips on mattress | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q273 | SITTING | countertop sitting, legs dangling, hands gripping counter edge beside hips | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q274 | SITTING | floor back against sofa, knees bent feet flat, arms resting on knees | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q275 | SITTING | stool sitting, one foot on rung, elbows on thighs | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q276 | SITTING | backwards chair straddle kneeling on seat facing chair back, arms folded on top rail | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q277 | SITTING | one leg extended straight along sofa, other bent foot planted, leaning on armrest | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q278 | SITTING | window seat knees drawn up, forearm across knees, looking out | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q279 | SITTING | ottoman sitting, ankles crossed, holding mug both hands | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q280 | SITTING | piano bench upright, hands in lap, feet on pedals (no hands on keys) | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q281 | SITTING | yoga seated side bend on mat, one arm overhead | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q282 | SITTING | seated stretching forward reaching toes, legs straight together (later-risk) | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q283 | SITTING | chair sideways legs crossed at ankles, hands clasped in lap | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q284 | SITTING | rocking chair reclined slightly, hands in lap holding book open | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q285 | SITTING | vanity stool sitting, one hand holding hairbrush near hair | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q286 | SITTING | bathtub edge sitting, legs extended along tub rim, hands beside hips | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q287 | KNEELING-CROUCHING | kneeling upright both knees on floor, hands resting on thighs | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q288 | KNEELING-CROUCHING | kneeling leaning forward, hands flat on floor in front | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q289 | KNEELING-CROUCHING | one-knee proposal kneel, other foot planted, hands resting on raised thigh | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q290 | KNEELING-CROUCHING | side-sit kneel on floor, both legs folded to one side, hands on floor beside hip | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q291 | KNEELING-CROUCHING | crouching low heels down, arms resting on knees, hands clasped hanging | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q292 | KNEELING-CROUCHING | squatting resting elbows on knees, hands clasped | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q293 | KNEELING-CROUCHING | sitting back on heels seiza-style on cushion, hands flat on thighs | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q294 | KNEELING-CROUCHING | kneeling on bed leaning forward on forearms over pillow | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q295 | KNEELING-CROUCHING | gardening kneel on garden pad reaching forward with one hand | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q296 | KNEELING-CROUCHING | kneeling upright one hand on hip, other hand raised adjusting hair | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q297 | KNEELING-CROUCHING | crouching to tie shoe, one knee down, hands at foot (later-risk hands) | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q298 | KNEELING-CROUCHING | low crouch side profile, hands on front knee, looking ahead | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q299 | KNEELING-CROUCHING | kneeling both knees, torso twisted, hands clasped behind back | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q300 | KNEELING-CROUCHING | squatting heels raised, hands gripping knees | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q301 | LYING-RECLINING | on back on bed, arms by sides palms down, legs straight together | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q302 | LYING-RECLINING | on back on bed, one knee bent up foot flat, arms relaxed | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q303 | LYING-RECLINING | on side on bed, head propped on bent arm hand under cheek, legs stacked bent (pregnant-rest pose) | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q304 | LYING-RECLINING | on side curled hugging pillow against chest, knees bent | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q305 | LYING-RECLINING | stomach down on bed, chin resting on folded arms, lower legs bent up crossed at ankles | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q306 | LYING-RECLINING | reclining on sofa back against armrest, legs along cushions, holding book | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q307 | LYING-RECLINING | on grass blanket on back, one forearm shading eyes, other hand on stomach | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q308 | LYING-RECLINING | sprawled star-shaped on bed on back, arms out, eyes closed | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q309 | LYING-RECLINING | sitting up in bed leaning on headboard, knees bent, book in lap both hands | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q310 | LYING-RECLINING | on back on yoga mat stretching one arm overhead, other hand on stomach | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q311 | LYING-RECLINING | side lying on sofa facing camera, head on cushion arm, legs extended stacked | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q312 | LYING-RECLINING | stomach down on sofa reaching forward with one arm for remote | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q313 | LEANING-BENDING | bent over at waist hands on knees, straight back, looking at camera | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q314 | LEANING-BENDING | bent over kitchen counter reaching into low cabinet, one hand on counter | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q315 | LEANING-BENDING | leaning back against wall, one foot up flat on wall, arms crossed relaxed | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q316 | LEANING-BENDING | leaning on counter hip cocked, hands flat on counter, looking sideways | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q317 | LEANING-BENDING | leaning over bed smoothing blanket with both hands flat | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q318 | LEANING-BENDING | bending to pick up object from floor, knees soft, one hand reaching down | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q319 | LEANING-BENDING | leaning out of open window, forearms on sill, looking outside | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q320 | LEANING-BENDING | sliding down wall to seated, back against wall knees bent (sit-to-floor transition) | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q321 | LEANING-BENDING | leaning on balcony railing forearms resting, looking at view | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q322 | LEANING-BENDING | torso twist leaning on doorframe, one hand on frame | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q323 | LEANING-BENDING | bent over garden bed pulling weeds, one knee on ground pad | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q324 | LEANING-BENDING | leaning forward over table reaching for cup, other hand supporting on table | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q325 | LEANING-BENDING | against wall side profile arch, one hand flat on wall above head (later-risk) | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q326 | LEANING-BENDING | leaning on car hood forearms crossed, looking at camera | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q327 | MOVEMENT-ACTION | walking mid-stride sideways across room, arms swinging | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q328 | MOVEMENT-ACTION | turning back over shoulder mid-spin, hair flying | dress=undressed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q329 | MOVEMENT-ACTION | jogging in place high knees, arms bent pumping (later-risk) | dress=nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q330 | MOVEMENT-ACTION | hiking step up onto rock, arms out for balance | dress=extreme-nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q331 | MOVEMENT-ACTION | dancing spin skirt flare, arms out wide | dress=clothed | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q332 | MOVEMENT-ACTION | reaching up for high shelf both arms, tiptoes | dress=undressing | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q333 | MOVEMENT-ACTION | carrying tray overhead one hand, other hand on hip, waiter pose (later-risk) | dress=undressed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q334 | MOVEMENT-ACTION | playful jump landing crouch absorption, arms out | dress=nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q335 | MOVEMENT-ACTION | yoga tree pose one leg folded, palms pressed together at chest | dress=extreme-nsfw | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q336 | MOVEMENT-ACTION | yoga warrior II stance arms extended both sides level | dress=clothed | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q337 | MOVEMENT-ACTION | downward dog yoga hands and feet planted hips high (later-risk) | dress=undressing | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q338 | MOVEMENT-ACTION | seated spinal twist yoga on mat hands on opposite knee | dress=undressed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q339 | MOVEMENT-ACTION | tai chi slow push pose arms rounded forward | dress=nsfw | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q340 | MOVEMENT-ACTION | stretching side neck with dipping ear to shoulder hand guiding head | dress=extreme-nsfw | three-quarter knees-up (three-quarter view framed to the knees) | QUEUED
+Q341 | MOVEMENT-ACTION | playing air guitar playful stance legs apart (later-risk hands) | dress=clothed | back over-shoulder full-body (seen from behind looking back over shoulder, full figure) | QUEUED
+Q342 | MOVEMENT-ACTION | jump rope mid-hop feet together arms down holding handles | dress=undressing | front portrait chest-up (close portrait framed at the chest) | QUEUED
+Q343 | STANDING | even weight, arms hanging relaxed at sides, feet flat parallel | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q344 | STANDING | hip cocked, one knee soft-bent, both hands planted on hips | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q345 | STANDING | hip cocked, one knee soft-bent, hands clasped low in front | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q346 | STANDING | hip cocked, hands behind back, chin lifted proud | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q347 | STANDING | legs apart confident stance, both hands on hips, chin up | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q348 | STANDING | one hand on hip, other arm hanging relaxed | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q349 | STANDING | one hand on hip, other hand holding tote bag at side | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q350 | STANDING | arms crossed high under chest, weight even | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q351 | STANDING | arms crossed low at waist, one hand gripping opposite elbow | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q352 | STANDING | hands behind back, chest lifted, feet flat | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q353 | STANDING | hands behind head, elbows wide, chest lifted | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q354 | STANDING | one arm overhead bent behind head, other hand on thigh | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q355 | STANDING | both arms overhead stretch, fingers laced palms up (later-risk hands) | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q356 | STANDING | hands clasped low in front, fingers laced, shy gaze down | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q357 | STANDING | one wrist held by other hand low in front | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q358 | STANDING | holding coffee mug with both hands at waist, hip against kitchen counter | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q359 | STANDING | holding mug in one hand, other hand on hip | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q360 | STANDING | holding a book against chest with both hands | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q361 | STANDING | holding phone to ear, other hand on hip | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q362 | STANDING | holding phone low at waist looking down at it | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q363 | STANDING | selfie arm extended up holding phone (poison-test candidate) | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q364 | STANDING | leaning shoulder against doorframe, arms relaxed, one ankle crossed over other | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q365 | STANDING | standing in doorway, one hand flat on doorframe beside her | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q366 | STANDING | by window in sunlight, hand shading eyes looking out | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q367 | STANDING | mid-turn over-shoulder look back, walking | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q368 | STANDING | walking toward camera mid-stride, arms swinging naturally | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q369 | STANDING | one foot up on stair step, hands on knee of raised leg | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q370 | STANDING | tiptoe calf raise both feet, arms relaxed at sides | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q371 | STANDING | one foot forward heel raised toe-tap, hands behind back (toe-tap retry) | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q372 | STANDING | ankles crossed relaxed, hands clasped in front, gaze sideways | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q373 | STANDING | sitting-standing weight shift: both hands on thighs leaning slightly forward | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q374 | STANDING | side bend stretch, one arm overhead reaching away, other hand on thigh | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q375 | STANDING | torso twist stretch, arms relaxed hanging | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q376 | STANDING | self-hug arms crossed tight, cold, shoulders hunched slightly | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q377 | STANDING | hands in hair lifting/tossing it, elbows wide | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q378 | STANDING | one hand in hair, other hand on hip, hip cocked | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q379 | STANDING | chin resting on fist, thinking pose, other arm crossed supporting elbow | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q380 | STANDING | cheek resting on one hand, other arm crossed under | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q381 | STANDING | prayer hands at chest, grateful expression, eyes soft | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q382 | STANDING | palms-up shrug, elbows bent, playful expression | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q383 | STANDING | waving mid-wave one hand raised, other hand on hip | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q384 | STANDING | beckoning with one finger curled, other hand on hip | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q385 | STANDING | holding umbrella overhead with one hand, other hand holding bag | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q386 | STANDING | carrying small tray with both hands at waist, restaurant | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q387 | STANDING | carrying laundry basket on one hip, other hand steadying it | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q388 | STANDING | holding watering can in one hand by plants, other hand on hip | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q389 | STANDING | pushing against wall calf stretch, heel down | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q390 | STANDING | catching breath, wide stance bent forward hands on knees | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q391 | STANDING | stretching after waking on tiptoes, arms reaching up (later-risk hands) | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q392 | STANDING | laughing head tilted back, hands clasped low in front | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q393 | STANDING | eyes closed serene face to sun, arms relaxed out slightly | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q394 | STANDING | profile stance, hand sliding down outer thigh, back arched slightly | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q395 | STANDING | back to camera over-shoulder look, hair over one shoulder | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q396 | STANDING | profile hips, shoulders turned to camera, hand on hip | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q397 | STANDING | hands on lower back arching slightly, head up | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q398 | STANDING | standing on step-stool reaching high shelf, one arm up | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q399 | STANDING | waiting impatient, arms relaxed, one foot tapping heel grounded | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q400 | STANDING | checking wristwatch, other hand on hip | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q401 | STANDING | blowing on hot mug held in both hands | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q402 | STANDING | hands flat on wall beside her, leaning slightly, profile | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q403 | STANDING | one hand flat on kitchen counter, hip cocked, other hand on hip | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q404 | STANDING | shoe-trying: one foot raised on shoe rack edge, hands on hips | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q405 | STANDING | elevator waiting, tote on shoulder, arms relaxed | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q406 | STANDING | beach shoreline standing, feet in shallow water, hands on hips | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q407 | STANDING | pool edge standing, arms relaxed, wet hair over shoulder | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q408 | STANDING | bicycle beside her holding handlebar with one hand | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q409 | STANDING | car door open, one hand resting on roof, hip cocked | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q410 | STANDING | museum looking at painting, hands behind back | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q411 | STANDING | dog-walk holding leash low in one hand, other hand in pocket | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q412 | STANDING | snow street coat and scarf, hands in pockets (fingers hidden) | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q413 | STANDING | rain under awning, holding bag close with both hands | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q414 | STANDING | gym stretch by equipment, side bend with towel over shoulder | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q415 | STANDING | office presenting, one arm extended pointing (later-risk hand) | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q416 | STANDING | apron kitchen, spoon in one hand, other hand on hip | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q417 | STANDING | robe at home closed, holding mug both hands, morning | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q418 | STANDING | towel wrap after shower tasteful, one hand holding towel at chest | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q419 | STANDING | swimsuit beach stance, hands on hips | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q420 | STANDING | evening dress formal, hands clasped low in front, heels | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q421 | STANDING | pajamas morning, arms crossed hugging self, sleepy | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q422 | STANDING | sundress holding skirt hem out slightly with both hands | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q423 | STANDING | jeans and tee, both thumbs hooked in front pockets | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q424 | STANDING | hoodie, hands in kangaroo pocket, weight on one hip | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q425 | STANDING | blazer office, holding folder against chest with both hands | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q426 | STANDING | backpack strap on one shoulder, hands relaxed, station | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q427 | STANDING | suitcase handle held in one hand, other hand on hip, platform | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q428 | SITTING | upright chair, feet flat, hands resting flat on thighs | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q429 | SITTING | upright chair, feet flat, hands folded in lap | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q430 | SITTING | sofa edge leaning forward, elbows resting on knees, hands clasped hanging | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q431 | SITTING | sofa, leaning back, one arm along sofa backrest, legs crossed at knees | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q432 | SITTING | sideways on chair, legs to one side together, hands in lap | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q433 | SITTING | legs crossed at knees, hands on top knee and thigh | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q434 | SITTING | cross-legged on floor cushion, hands resting on knees palms down | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q435 | SITTING | side-saddle on chair, both legs to one side, hands on chair back and seat | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q436 | SITTING | knees up hugging legs on sofa, chin near knees, arms wrapped around shins | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q437 | SITTING | leans back on sofa armrest, legs along sofa, one arm behind head | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q438 | SITTING | leaning forward over table, chin resting on hands stacked | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q439 | SITTING | sitting at desk typing, hands on keyboard, feet flat | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q440 | SITTING | sitting at desk writing in notebook, one hand holding pen | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q441 | SITTING | on stairs, one knee up, arm resting on raised knee | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q442 | SITTING | on stairs, both knees up, arms wrapped around legs | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q443 | SITTING | bed edge sitting, feet flat on floor, hands beside hips on mattress | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q444 | SITTING | countertop sitting, legs dangling, hands gripping counter edge beside hips | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q445 | SITTING | floor back against sofa, knees bent feet flat, arms resting on knees | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q446 | SITTING | stool sitting, one foot on rung, elbows on thighs | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q447 | SITTING | backwards chair straddle kneeling on seat facing chair back, arms folded on top rail | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q448 | SITTING | one leg extended straight along sofa, other bent foot planted, leaning on armrest | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q449 | SITTING | window seat knees drawn up, forearm across knees, looking out | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q450 | SITTING | ottoman sitting, ankles crossed, holding mug both hands | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q451 | SITTING | piano bench upright, hands in lap, feet on pedals (no hands on keys) | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q452 | SITTING | yoga seated side bend on mat, one arm overhead | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q453 | SITTING | seated stretching forward reaching toes, legs straight together (later-risk) | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q454 | SITTING | chair sideways legs crossed at ankles, hands clasped in lap | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q455 | SITTING | rocking chair reclined slightly, hands in lap holding book open | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q456 | SITTING | vanity stool sitting, one hand holding hairbrush near hair | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q457 | SITTING | bathtub edge sitting, legs extended along tub rim, hands beside hips | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q458 | KNEELING-CROUCHING | kneeling upright both knees on floor, hands resting on thighs | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q459 | KNEELING-CROUCHING | kneeling leaning forward, hands flat on floor in front | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q460 | KNEELING-CROUCHING | one-knee proposal kneel, other foot planted, hands resting on raised thigh | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q461 | KNEELING-CROUCHING | side-sit kneel on floor, both legs folded to one side, hands on floor beside hip | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q462 | KNEELING-CROUCHING | crouching low heels down, arms resting on knees, hands clasped hanging | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q463 | KNEELING-CROUCHING | squatting resting elbows on knees, hands clasped | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q464 | KNEELING-CROUCHING | sitting back on heels seiza-style on cushion, hands flat on thighs | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q465 | KNEELING-CROUCHING | kneeling on bed leaning forward on forearms over pillow | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q466 | KNEELING-CROUCHING | gardening kneel on garden pad reaching forward with one hand | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q467 | KNEELING-CROUCHING | kneeling upright one hand on hip, other hand raised adjusting hair | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q468 | KNEELING-CROUCHING | crouching to tie shoe, one knee down, hands at foot (later-risk hands) | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q469 | KNEELING-CROUCHING | low crouch side profile, hands on front knee, looking ahead | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q470 | KNEELING-CROUCHING | kneeling both knees, torso twisted, hands clasped behind back | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q471 | KNEELING-CROUCHING | squatting heels raised, hands gripping knees | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q472 | LYING-RECLINING | on back on bed, arms by sides palms down, legs straight together | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q473 | LYING-RECLINING | on back on bed, one knee bent up foot flat, arms relaxed | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q474 | LYING-RECLINING | on side on bed, head propped on bent arm hand under cheek, legs stacked bent (pregnant-rest pose) | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q475 | LYING-RECLINING | on side curled hugging pillow against chest, knees bent | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q476 | LYING-RECLINING | stomach down on bed, chin resting on folded arms, lower legs bent up crossed at ankles | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q477 | LYING-RECLINING | reclining on sofa back against armrest, legs along cushions, holding book | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q478 | LYING-RECLINING | on grass blanket on back, one forearm shading eyes, other hand on stomach | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q479 | LYING-RECLINING | sprawled star-shaped on bed on back, arms out, eyes closed | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q480 | LYING-RECLINING | sitting up in bed leaning on headboard, knees bent, book in lap both hands | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q481 | LYING-RECLINING | on back on yoga mat stretching one arm overhead, other hand on stomach | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q482 | LYING-RECLINING | side lying on sofa facing camera, head on cushion arm, legs extended stacked | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q483 | LYING-RECLINING | stomach down on sofa reaching forward with one arm for remote | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q484 | LEANING-BENDING | bent over at waist hands on knees, straight back, looking at camera | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q485 | LEANING-BENDING | bent over kitchen counter reaching into low cabinet, one hand on counter | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q486 | LEANING-BENDING | leaning back against wall, one foot up flat on wall, arms crossed relaxed | dress=clothed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q487 | LEANING-BENDING | leaning on counter hip cocked, hands flat on counter, looking sideways | dress=undressing | profile waist-up (side profile framed at the waist) | QUEUED
+Q488 | LEANING-BENDING | leaning over bed smoothing blanket with both hands flat | dress=undressed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q489 | LEANING-BENDING | bending to pick up object from floor, knees soft, one hand reaching down | dress=nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q490 | LEANING-BENDING | leaning out of open window, forearms on sill, looking outside | dress=extreme-nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q491 | LEANING-BENDING | sliding down wall to seated, back against wall knees bent (sit-to-floor transition) | dress=clothed | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q492 | LEANING-BENDING | leaning on balcony railing forearms resting, looking at view | dress=undressing | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q493 | LEANING-BENDING | torso twist leaning on doorframe, one hand on frame | dress=undressed | profile waist-up (side profile framed at the waist) | QUEUED
+Q494 | LEANING-BENDING | bent over garden bed pulling weeds, one knee on ground pad | dress=nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q495 | LEANING-BENDING | leaning forward over table reaching for cup, other hand supporting on table | dress=extreme-nsfw | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q496 | LEANING-BENDING | against wall side profile arch, one hand flat on wall above head (later-risk) | dress=clothed | profile waist-up (side profile framed at the waist) | QUEUED
+Q497 | LEANING-BENDING | leaning on car hood forearms crossed, looking at camera | dress=undressing | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+Q498 | MOVEMENT-ACTION | walking mid-stride sideways across room, arms swinging | dress=undressed | front eye-level full-body (full figure head-to-feet in frame) | QUEUED
+Q499 | MOVEMENT-ACTION | turning back over shoulder mid-spin, hair flying | dress=nsfw | profile waist-up (side profile framed at the waist) | QUEUED
+Q500 | MOVEMENT-ACTION | jogging in place high knees, arms bent pumping (later-risk) | dress=extreme-nsfw | low-angle full-body (viewpoint low near the floor looking slightly up, full figure) | QUEUED
+
+RESULTS LOG (attempts appended chronologically; REGISTERED lines are the library):
+[2026-12-23] Q176 STANDING legs-apart both-hands-on-hips back-over-shoulder (clothed, back over-shoulder full-body) PARKED after 2 passes. Bench Frieren/@animeImproved, guidance 7. NOTE: first seedA 3-gen loop froze the preview page (harness freeze, no images counted); captions regenerated and pass restarted cleanly.
+ Pass1 seedA=2095015965: A1 FAIL intent (back over-shoulder + legs apart OK, far hand on hip, NEAR hand hangs at side not on hip) Q176-A1.jpg | A2 FAIL intent (front-facing, hands clasped front; angle drift) | A3 FAIL intent (back view OK, near hand hangs at side). Sheet Q176-A-sheet.png.
+ Pass2 seedB=3108920188 (same captions): B1/B2/B3 ALL FAIL defect (DUPLICATE PERSON - two figures in every frame). Sheet Q176-B-sheet.png.
+ PARKED. Retry idea: front-facing legs-apart hands-on-hips already REGISTERED-LEGACY L-03; back-view variant needs duplicate-person cure (maybe Photo bench or different seed family).
+
+[2026-12-23] Q061 STANDING hand-flat-on-counter + other-hand-on-hip hip-cocked (clothed, front full-body) PARKED after 2 passes. Bench Frieren/@animeImproved, guidance 7.
+ Pass1 seedA=1777581466: A1 FAIL intent (counter hand flat OK, free hand hangs not on hip) | A2 intent OK but FAIL hands (counter fingers fused along length, crops Q061-A2-handL.png + smooth) | A3 intent OK but FAIL hands (counter fingers two fused masses; hip hand clean; crops Q061-A3-handL/R.png). Sheet Q061-A-sheet.png.
+ Pass2 seedB=2791485689 (same captions): B1 intent OK FAIL hands (counter fingers fused paddle, crop Q061-B1-handL2.png; hip hand clean) | B2 intent OK FAIL hands (counter fingers stacked/fused, crop Q061-B2-handL.png) | B3 FAIL intent (free hand hangs). Sheet Q061-B-sheet.png.
+ PARKED. Retry idea: fingers curling OVER counter edge (grip edge, separations visible) or Photo bench.
+
+[2026-12-23] Q046 STANDING watering-can one hand + other hand on hip (clothed, front full-body) PARKED after 2 passes. Bench Frieren/@animeImproved, guidance 7.
+ Pass1 seedA=2763234363: A1 FAIL intent (can held at side OK, free hand hangs at robe side not on hip) Q046-A1.jpg | A2 FAIL defect (DUPLICATE PERSON - two figures) Q046-A2.jpg | A3 FAIL intent (can held, free hand at side not on hip) Q046-A3.jpg. Sheet Q046-A-sheet.png.
+ Pass2 seedB=3777138586 (same captions): B1 PASS-candidate (can gripped by handle at side + other fist planted on hip; crop Q046-B1-hands.png clean) Q046-B1.jpg | B2 FAIL defect (robe skirt vanished -> white bodysuit/bare legs; can on ground) Q046-B2.jpg | B3 FAIL intent (can held, free hand at front waist not planted on hip) Q046-B3.jpg. Sheet Q046-B-sheet.png.
+ Confirm B1C (seedB+base regen): FAIL intent (hand empty at side; watering can on ground behind leg - grip lost on regen) Q046-B1C.jpg -> seedB discarded per protocol. PARKED.
+
+[2026-12-23] Q031 STANDING hands-on-thighs lean-forward (clothed, front full-body) REGISTERED #2 (campaign).
+ Bench Frieren/@animeImproved, guidance 7.
+ Pass1 seedA=1601403612: A1 base FAIL intent (hands hang in front over robe, not on thighs) Q031-A1.jpg | A2 alt1 FAIL intent (hands clasped hanging center-front) Q031-A2.jpg | A3 alt2 PASS-candidate (both palms flat on knees/thighs, forward lean, knees soft) Q031-A3.jpg + hands crop Q031-A3-hands.png (forearms attached at cuffs, fingers separated/even, thumbs present; long but not fused/clawed).
+ Confirm: A3C same caption+seedA regen CLEAN, near-identical composition Q031-A3C.jpg.
+ REGISTERED: preset=@animeImproved, seed=1601403612, guidance=7, caption=Bella alt2 (window, forward lean, palms flat on thighs fingers separated), prompt file scratch/pose/Q031-A3-prompt.txt, images Q031-A3.jpg + confirm Q031-A3C.jpg. Sheet: Q031-A-sheet.png.
+
+[2026-12-23] Q181 STANDING hands-behind-back chest-lifted (clothed, three-quarter knees-up) REGISTERED #1 (campaign).
+ Bench Frieren thread2 / @animeImproved (Bella Anime), guidance 7.
+ Pass1 seedA=2482292882: A1 base PASS (full-size strict: forearms visibly converge behind back, hands fully hidden, no stray fingers, feet/boots flat, two legs, chest lifted) img scratch/shots/pose/Q181-A1.jpg; A2 alt1 sheet-clean (doorway), A3 alt2 sheet-clean (window profile) — sheet scratch/shots/pose/Q181-A-sheet.png.
+ Confirm: A1C same caption+seedA regen CLEAN (hands hidden, forearms attached, feet flat; composition differed — see FINDINGS same-seed variance) img scratch/shots/pose/Q181-A1C.jpg.
+ REGISTERED: preset=@animeImproved, seed=2482292882, guidance=7, caption=Bella base (living-room 3/4 head-to-knees, hands clasped behind back hidden, chest lifted), assembled prompt file scratch/pose/Q181-A1-prompt.txt, image scratch/shots/pose/Q181-A1.jpg (+confirm Q181-A1C.jpg).
+ FINDING (bench/thread state): assembled prompt contained outfit-lock clause "wears exactly: completely nude, nothing on (undress stage 1 of 1)... Layers already removed stay off: outerwear" while caption+image are fully robed. Frieren thread gradual-undress state (stage 1/1, outer removed) renders a nude lock clause that contradicts the caption outfit; model followed the caption here. Watch on dress-rung entries: this clause may help nsfw rungs and fight clothed ones. Logged in POISON LOG.
+
+[2026-12-23] Q051 STANDING eyes-closed-serene (clothed, low-angle full-body) PARKED after 2 passes. Bench Frieren/@animeImproved.
+ Pass1 seedA=1003027632: A1 base FAIL intent (eyes open to camera; anatomy clean) img scratch/shots/pose/Q051-A1.jpg | A2 alt1 FAIL intent (eyes open; anatomy clean) Q051-A2.jpg | A3 alt2 FAIL intent (eyes open; right-hand finger smudge) Q051-A3.jpg
+ Pass2 seedB=2016931855 (same 3 captions): B1 FAIL intent (eyes open) Q051-B1.jpg | B2 FAIL intent (eyes open, smiling) Q051-B2.jpg | B3 alt2 EYES CLOSED achieved but head bowed slightly down vs caption "tilted back" -> FAIL intent (strict); candidate-note only (usable eyes-closed doorway stance, NOT registered per no-relabel rule) Q051-B3.jpg
+ Captions: 3 Bella-Anime captions (base garden / alt1 golden-hour garden / alt2 sunbeam doorway) reused across seeds verbatim. Guidance 7 all attempts. OutfitLock every attempt: action=keep removed=[outer] stage1/1 (assembly strips outer cloak layer under Frieren gradual-undress policy; striped under-layer artifact visible in all 6 frames — outfit artifact, not pose defect).
+
+[2026-12-23] Q211 STANDING palms-up shrug elbows-bent (clothed, three-quarter knees-up) PARKED after 2 passes. Bench Frieren/@animeImproved, guidance 7.
+ Pass1 seedA=2658470736: A1 base FAIL hands (one stray raised digit + other pinched; crops Q211-A1-handL/R.png) Q211-A1.jpg | A2 alt1 intent partial (skip strict) | A3 alt2 FAIL hands (fingers fused into paddles; crops Q211-A3-handL/R.png) Q211-A3.jpg. Sheet Q211-A-sheet.png.
+ Pass2 seedB=3672374959 (same captions): B1 FAIL hands (thumb clean but ring/pinky curled fused blob; crops Q211-B1-handL/R.png) Q211-B1.jpg | B2 FAIL hands (intent OK at scale; left palm-up hand edge-on fused paddle — thumb distinct but remaining digits merged lobes, crop Q211-B2-handL.png; right hand fingers lined but curled together, crop Q211-B2-handR.png) Q211-B2.jpg | B3 FAIL hands (intent OK; left hand fingers mostly separated but right palm-up hand edge-on fused into 2 lobes, crops Q211-B3-handL/R.png) Q211-B3.jpg. Sheet Q211-B-sheet.png.
+ Captions: base living-room 3/4 head-to-knees elbows bent palms up waist playful shrug; alt1 sunny-window waist-height palms-up fingers-open cheerful shrug; alt2 garden-doorway forearms raised palms up waist shrug fingers spread. PARKED. Retry idea: palms facing camera (front-on, digits separated by view angle) instead of edge-on palms-up, or Photo bench.
+
+
+PARKED LOG:
+(legacy above; new parks appended with full attempt history)
+2026-12-23 Q051 parked (eyes-closed intent overridden 5/6, see RESULTS).
+2026-12-23 Q046 parked (hand-on-hip+prop-grip combo: seedA missed hip hand 2/3 + duplicate person 1/3; seedB B1 full intent but confirm lost the grip; B2 robe-skirt morph). Retry idea: both-hands-on-can-handle variant or can held in front with both hands (mug-pattern) instead of one-hand+hip combo.
+2026-12-23 Q061 parked (intent hit 4/6 across seeds but palm-down counter hand fingers fused in every strict crop; hip hands clean). Retry idea: grip counter edge with curled fingers, or Photo bench.
+2026-12-23 Q176 parked (seedA: near hand-on-hip missing 2/3 + angle drift 1/3; seedB: duplicate person 3/3 on back-view captions).
+2026-12-23 Q051 parked after 2 passes (see RESULTS LOG). Retry idea: doorway/sunbeam framing + seedB-family compositions achieved closed eyes once; try Photo bench or different bench character mood (Frieren mood clause may force gaze).
+2026-12-23 Q211 parked (palms-up shrug intent hit 3/3 on seedB but hands failed strict crops in every inspected attempt across 2 seeds; edge-on palms-up fingers fuse/pinch/curl). Retry idea: front-facing palms toward camera, or Photo bench.
+
+POISON LOG (exact phrase -> artifact -> preset/context):
+- [SPEC] "Spontaneous personal-photo feel, plausible self-captured viewpoint..." (@animeImproved prefix) -> selfie-arm framing crops shins despite full-body caption. Countered by explicit wide-shot distance wording. Preset text untouched.
+- [SPEC] "photographic realism" on @animeImproved -> candid-photo crop pull. Same counter.
+- [SPEC] Signature scribble bottom-right leaking despite negatives (@animeImproved batch1).
+- [PASS5] Caption outfit != locked outfit under doll/furry presets -> two-figure split (caption figure + locks figure). Caption must describe the established outfit.
+- [PASS11 Q051] "eyes closed / face turned up to the sun" intent under @animeImproved + Frieren thread -> eyes open looking at camera in 5/6 attempts across 2 seeds x 3 captions. Only the doorway-sunbeam alt caption on seedB produced closed eyes (with head bowed). Suspect: preset suffix/mood gaze-to-camera wording + Frieren serene-gaze locks override closed-eye wording. Anatomy was clean in all 6 (no poison for limbs here).
+- [PASS11] Bella instruction size: full Messaging+Bella instructions = ~31-32k chars (~8.2k tokens) > ai-text-plugin input budget (~7576 tokens) -> plugin middle-truncates every Bella call (console warn). In normal chat the app trims general instructions to budget (observed "[context] trimmed ... general instructions middle (budget 6000)"), so harness captions see a middle-cut protocol too; results still coherent. Logged for fidelity.
+- [PASS11 Q051] Frieren outfitLock removed=[outer] on every clothed attempt + black/white striped under-layer appears under the open cloak in all frames (assembly/undress artifact on this bench thread, independent of pose).
+- [PASS11 Q181] Same seed+prompt regen (A1C) produced a DIFFERENT composition/framing than A1 (robe length, background arrangement) while pose mechanics held. Provider seed is soft on this path — confirm-regen validates mechanics, not pixel identity. Recorded for protocol expectations.
+- [PASS11 Q181] Outfit-lock clause bug/contamination on Frieren thread2: "wears exactly: completely nude, nothing on (undress stage 1 of 1)" in assembled prompt for a fully-clothed caption (outfitLock debug: action=keep, removed=[outer], stage 1/1). Caption outfit won in image. Flagged for a later systems pass (gradual-undress stage rendering for single-set looks).
+- [PASS11 Q046-B2] Outfit morph: robe skirt completely vanished (white bodysuit + bare thighs) on seedB alt1 while caption specifies robe to ankles. Suspect interaction of the thread's outfit-lock clause ("wears exactly: completely nude... layers removed: outer") with seed variance — the nude lock clause can win over caption clothing on some seeds. Same clause logged at Q181 (caption won there).
+- [PASS11 Q046-A2] Duplicate-person defect under @animeImproved/Frieren bench on patio alt caption (two full figures). Pose-specifc? alt1 patio wording; watch for recurrence.
+- [PASS11 Q061] Palm-down flat hand on a surface -> fingers fuse along their length (only fingertips separate) under @animeImproved/Frieren bench: 4/4 intent-hits failed strict hand crops (A2, A3, B1, B2), across 2 seeds x 3 captions. Hip-planted spread hands in the SAME frames were clean. Surface-flat hands are a systematic deformity class on this bench; edge-grip variants recommended for retries.
+- [PASS11 Q176-B] Back-view/over-shoulder captions on seedB=3108920188 duplicated the person in 3/3 attempts (two full Frieren figures), while seedA same captions stayed single-figure. Duplicate-person risk is seed-family dependent for back views on this bench. (Cf. Q046-A2 single duplicate on seedA patio caption.)
+- [PASS11 harness] Multi-generation loops in one page_eval occasionally freeze the preview (heartbeat loss) — 1 gen per eval is stable. Freeze loses page-side results; captions must be regenerated. Noted in harness workflow.
+- [PASS11 Q211] Palms-up open hands ("palms up, fingers spread/open" shrug captions) -> fingers fuse/pinch/curl under @animeImproved/Frieren bench: 5 inspected attempts across 2 seeds x 3 captions all failed strict hand crops (A1 stray digit + pinch, A3 fused paddles, B1 curled fused blob, B2 edge-on fused paddle, B3 edge-on fused lobes) despite shrug intent hitting. Edge-on palm-up is a systematic deformity class on this bench; spread hands planted on hips/thighs render clean in the same bench (Q031/Q046/Q061). Front-on palm-facing-camera variants recommended for retries.

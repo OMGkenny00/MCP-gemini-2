@@ -1,0 +1,182 @@
+/* Stories tray and Reels-inspired full-screen viewer */
+body.wa .ws-tray { margin: 8px 12px 10px; padding: 12px 12px 10px; background: color-mix(in srgb, var(--wa-header, #202c33) 55%, transparent); border: 1px solid var(--wa-border, rgba(134,150,160,0.18)); border-radius: 14px; box-sizing: border-box; }
+body.wa .ws-tray-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 13px; color: var(--wa-sub, #8696a0); }
+body.wa .ws-tray-head strong { color: var(--wa-text, #e9edef); font-size: 15px; font-weight: 600; }
+body.wa .ws-tray-head button { background: transparent; border: 0; color: var(--wa-sub, #aebac1); padding: 4px; border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+body.wa .ws-tray-head button:hover { background: rgba(255,255,255,0.08); color: var(--wa-text, #e9edef); }
+body.wa .ws-tray-head button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body.wa .ws-rail { display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+body.wa .ws-rail::-webkit-scrollbar { display: none; }
+body.wa .ws-screen-tray { margin: .9rem 0 1.1rem; }
+body.wa .ws-bubble { background: transparent; border: 0; padding: 0; margin: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 68px; flex: 0 0 68px; text-align: center; color: inherit; }
+body.wa .ws-ring { display: inline-flex; align-items: center; justify-content: center; width: 62px; height: 62px; border-radius: 50%; padding: 3px; box-sizing: border-box; background: rgba(134,150,160,0.22); transition: transform .12s cubic-bezier(.22,1,.36,1); }
+body.wa .ws-bubble:hover .ws-ring { transform: scale(1.04); }
+body.wa .ws-ring.ws-unseen { background: conic-gradient(from 0deg, var(--wa-accent, #00a884), color-mix(in srgb, var(--wa-accent, #00a884), #ffffff 35%), var(--wa-accent, #00a884)); }
+body.wa .ws-avatar { width: 100%; height: 100%; border-radius: 50%; background: var(--wa-input, #2a3942); color: var(--wa-text, #e9edef); font-weight: 600; font-size: 20px; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 2px solid var(--wa-bg, #0b141a); box-sizing: border-box; position: relative; }
+body.wa .ws-avatar img { width: 100%; height: 100%; object-fit: cover; }
+body.wa .ws-bubble-name { font-size: 12px; line-height: 1.25; color: var(--wa-text, #e9edef); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.wa .ws-empty { padding: 10px 4px; font-size: 13px; color: var(--wa-sub, #8696a0); }
+
+/* Dialog viewer */
+body.wa .ws-dialog { border: 0; padding: 0; margin: auto; background: transparent; color: var(--wa-text, #f1f5f9); width: min(100vw, 440px); height: min(100dvh, 880px); max-height: 100dvh; box-shadow: 0 24px 60px rgba(0,0,0,0.75); outline: none; }
+body.wa .ws-dialog::backdrop { background: rgba(3,7,18,0.88); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+body.wa .ws-stage { position: relative; width: 100%; height: 100%; background: #000; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
+body.wa .ws-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+body.wa .ws-shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0.1) 60%, rgba(0,0,0,0.88) 100%); }
+body.wa .ws-segments { position: absolute; top: 10px; left: 12px; right: 12px; z-index: 5; display: flex; gap: 4px; height: 3px; }
+body.wa .ws-segments button { flex: 1; border: 0; padding: 0; margin: 0; height: 100%; border-radius: 2px; background: rgba(255,255,255,0.35); cursor: pointer; transition: background .12s ease; }
+body.wa .ws-segments button.ws-current { background: #fff; box-shadow: 0 0 6px rgba(255,255,255,0.8); }
+body.wa .ws-story-head { position: relative; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 22px 14px 10px; color: #fff; }
+body.wa .ws-story-head .ws-avatar { width: 38px; height: 38px; border-width: 1px; font-size: 15px; flex: 0 0 38px; }
+body.wa .ws-story-head div { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+body.wa .ws-story-head strong { font-size: 15px; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,0.8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.wa .ws-story-head small { font-size: 12px; opacity: 0.8; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
+body.wa .ws-close { background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.18); color: #fff; width: 34px; height: 34px; flex: 0 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; margin-left: auto; backdrop-filter: blur(4px); }
+body.wa .ws-close svg, body.wa .ws-action svg, body.wa .ws-prev svg, body.wa .ws-next svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+body.wa .ws-prev, body.wa .ws-next { position: absolute; top: 50%; transform: translateY(-50%); z-index: 4; width: 44px; height: 70px; background: transparent; border: 0; color: rgba(255,255,255,0.7); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+body.wa .ws-prev { left: 4px; } body.wa .ws-next { right: 4px; }
+body.wa .ws-actions { position: absolute; right: 12px; bottom: 84px; z-index: 5; display: flex; flex-direction: column; gap: 16px; align-items: center; }
+body.wa .ws-action { background: rgba(0,0,0,0.38); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 10px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; width: 46px; height: 46px; backdrop-filter: blur(6px); transition: transform .12s cubic-bezier(.22,1,.36,1), color .12s ease, background .12s ease; }
+body.wa .ws-action[aria-pressed="true"] { color: #f43f5e; background: rgba(244,63,94,0.22); border-color: rgba(244,63,94,0.45); }
+body.wa .ws-action span { font-size: 11px; font-weight: 600; margin-top: 2px; }
+body.wa .ws-caption { position: relative; z-index: 5; padding: 14px 72px 18px 16px; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.9); max-height: 140px; overflow-y: auto; }
+body.wa .ws-kicker { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--wa-accent, #59dfbc); margin-bottom: 2px; }
+body.wa .ws-caption p { margin: 0; font-size: 14px; line-height: 1.4; word-break: break-word; }
+body.wa .ws-hashtags { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; }
+body.wa .ws-hashtag { color: var(--wa-accent, #59dfbc); font-size: 13px; font-weight: 600; text-shadow: 0 1px 4px rgba(0,0,0,0.9); }
+body.wa .ws-archive-list { display: flex; flex-direction: column; gap: 8px; }
+body.wa .ws-archive-row { display: flex; align-items: center; gap: 8px; background: var(--wa-in, #182229); border: 1px solid var(--wa-border, rgba(134,150,160,0.25)); border-radius: 10px; padding: 8px 10px; }
+body.wa .ws-archive-cap { flex: 1; min-width: 0; color: var(--wa-text, #e9edef); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.wa .ws-archive-row .ws-archive-btn { flex: 0 0 auto; min-height: 32px !important; padding: 6px 10px !important; font-size: 12px !important; background: var(--wa-input, #202c33) !important; color: var(--wa-text, #e9edef) !important; border: 1px solid var(--wa-border, rgba(134,150,160,0.3)) !important; }
+body.wa .ws-archive-row .ws-archive-del { color: var(--wa-alert, #f6b4ae) !important; }
+
+/* In-viewer pane (comments, share, settings, reply) */
+body.wa .ws-pane { position: absolute; inset: auto 0 0 0; z-index: 6; background: color-mix(in srgb, var(--wa-panel, var(--wa-bg, #0b141a)) 96%, transparent); border-top: 1px solid var(--wa-border, rgba(134,150,160,0.22)); border-radius: 18px 18px 0 0; padding: 16px 16px max(16px, env(safe-area-inset-bottom, 16px)); display: flex; flex-direction: column; gap: 12px; max-height: 65%; overflow-y: auto; backdrop-filter: blur(12px); box-sizing: border-box; }
+body.wa .ws-pane-top { display: flex; align-items: center; justify-content: space-between; }
+body.wa .ws-pane-top h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--wa-text, #e9edef); }
+body.wa .ws-pane p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--wa-sub, #8696a0); }
+body.wa .ws-pane input, body.wa .ws-pane textarea, body.wa .ws-pane select { width: 100%; background: var(--wa-input, #202c33); border: 1px solid var(--wa-border, rgba(134,150,160,0.25)); border-radius: 10px; padding: 10px 12px; color: var(--wa-text, #e9edef); font: inherit; font-size: 14px; box-sizing: border-box; outline: none; }
+body.wa .ws-pane input:focus, body.wa .ws-pane textarea:focus, body.wa .ws-pane select:focus { border-color: var(--wa-accent, #00a884); }
+body.wa .ws-pane button:not(.ws-close) { background: var(--wa-accent, #00a884); color: #fff; border: 0; border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+body.wa .ws-pane button:not(.ws-close):disabled { opacity: 0.6; cursor: default; }
+body.wa .ws-comments { display: flex; flex-direction: column; gap: 10px; max-height: 200px; overflow-y: auto; margin: 4px 0; }
+body.wa .ws-comment { background: var(--wa-in, #182229); padding: 8px 10px; border-radius: 10px; display: flex; flex-direction: column; gap: 2px; position: relative; }
+body.wa .ws-comment strong { font-size: 12px; color: var(--wa-accent, #59dfbc); }
+body.wa .ws-comment p { font-size: 13px; color: var(--wa-text, #e9edef); }
+body.wa .ws-comment button { position: absolute; top: 6px; right: 6px; background: transparent !important; color: var(--wa-sub, #aebac1) !important; padding: 2px 6px !important; font-size: 11px !important; }
+body.wa .ws-form { display: flex; gap: 8px; align-items: flex-end; }
+body.wa .ws-form textarea { flex: 1; min-height: 42px; resize: none; }
+body.wa .ws-status { font-size: 12px; color: var(--wa-alert, #e0655f); min-height: 16px; }
+body.wa .ws-status:empty { display: none; }
+body.wa .ws-pub-status { color: var(--wa-sub, #8696a0); margin: .15rem 0 .45rem; }
+body.wa .ws-settings { display: flex; flex-direction: column; gap: 14px; padding: 24px 20px; background: var(--wa-bg, #0b141a); height: 100%; box-sizing: border-box; overflow-y: auto; color: var(--wa-text, #e9edef); }
+body.wa .ws-settings h2 { margin: 0; font-size: 22px; color: var(--wa-text, #e9edef); font-weight: 400; }
+body.wa .ws-set-head { margin-top: 6px; color: var(--wa-text, #e9edef); font-size: 15px; }
+body.wa .ws-set-note { margin: 0; font-size: 12px !important; color: var(--wa-sub, #8696a0) !important; }
+body.wa .ws-toggle-off { opacity: .45; }
+body.wa .ws-toggle { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--wa-text, #e9edef); cursor: pointer; user-select: none; }
+body.wa .ws-toggle input { width: 18px; height: 18px; accent-color: var(--wa-accent, #00a884); }
+body.wa .ws-pulse { animation: wsPulse 1.15s infinite ease-in-out; }
+@keyframes wsPulse { 0%,100%{opacity:0.6;} 50%{opacity:1;} }
+
+/* Quoted story in chat bubble */
+body.wa figure.ws-quote { margin: 0 0 8px 0; padding: 6px 8px; background: rgba(0,0,0,0.18); border-left: 3px solid var(--wa-accent, #00a884); border-radius: 6px; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+body.wa figure.ws-quote img { width: 36px; height: 36px; object-fit: cover; border-radius: 4px; flex: 0 0 36px; }
+body.wa figure.ws-quote figcaption { font-size: 12px; color: var(--wa-sub, #aebac1); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+body.wa .ws-avatar img{position:absolute;inset:0}body.wa .ws-ring.ws-unseen{box-shadow:0 0 11px color-mix(in srgb,var(--wa-accent,#00a884) 65%,transparent)}
+body.wa #waAva{position:relative}
+body.wa #waAva.ws-has-story{cursor:pointer}
+body.wa #waAva.ws-has-story::after{content:'';position:absolute;inset:-4px;border-radius:50%;background:var(--ws-chat-ring,transparent);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));pointer-events:none}
+body.wa #waAva.ws-has-unseen{box-shadow:0 0 12px color-mix(in srgb,var(--wa-accent,#00a884) 53%,transparent)}
+body.wa #waAva.ws-has-story:focus-visible{outline:2px solid var(--wa-accent,#00a884);outline-offset:2px}
+body.wa .ws-tray{flex:0 0 auto;min-width:0;text-align:left;margin:2px 9px 6px;padding:5px 9px 3px;background:color-mix(in srgb, var(--wa-header, #202c33) 55%, transparent);border-radius:12px}
+body.wa .ws-tray-head{justify-content:flex-start;margin:0 0 2px;gap:6px}body.wa .ws-tray-head>span{font-size:9px;letter-spacing:.08em}body.wa .ws-tray-head button{margin-left:auto;min-width:32px;min-height:30px}body.wa .ws-rail{padding:4px;min-height:25px}body.wa .ws-empty{padding:2px}body.wa .ws-ring{height:51px;width:51px}
+body.wa .ws-dialog{max-width:100vw;text-align:left}body.wa .ws-settings select,body.wa .ws-settings textarea{padding:10px;min-height:42px;border:1px solid var(--wa-border,#34474f);border-radius:9px;background:var(--wa-input,#202c33);color:var(--wa-text,#fff);font:inherit;box-sizing:border-box}body.wa .ws-settings textarea{resize:vertical}body.wa .ws-settings>button:not(.ws-close){min-height:44px;color:white;background:var(--wa-accent,#00866c);border:0;border-radius:10px;font-weight:650}body.wa .ws-settings p{margin:0;line-height:1.45;color:var(--wa-sub,#aebac1)}
+body.wa .ws-action{width:50px;height:50px;padding:4px;gap:1px}body.wa .ws-action span{font-size:10px}body.wa .ws-action[aria-pressed=true] svg{fill:currentColor}body.wa .ws-picture{object-fit:cover;object-position:center}body.wa .ws-stage .ws-segments{height:14px}body.wa .ws-segments button{height:14px;background:none;position:relative}body.wa .ws-segments button::after{content:'';position:absolute;inset:2px 0 auto;height:3px;border-radius:4px;background:#ffffff65}body.wa .ws-segments button.ws-current{background:none;box-shadow:none}body.wa .ws-segments button.ws-current::after{background:white}
+body.wa figure.ws-quote{position:relative;isolation:isolate;min-height:76px;min-width:155px;background:var(--wa-in,#101920);color:var(--wa-text,#fff);border-radius:9px;align-items:flex-end;margin-bottom:4px}body.wa figure.ws-quote img{width:100%;height:100%;position:absolute;inset:0;z-index:-2;border-radius:0}body.wa figure.ws-quote::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent,#0a1019d6)}body.wa figure.ws-quote figcaption{color:var(--wa-text,#fff);text-shadow:0 1px 3px black}
+/* Story-quote bubble layout (padding/background/timestamp) is handled by the
+   general inline-image fallback in the main skin CSS; here the quote card
+   just needs breathing room above the message text. */
+body.wa #messageFeed .messageText>figure.ws-quote{margin:0 0 .3rem;}
+.ws-image-worker{position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;opacity:.01;pointer-events:none;z-index:-1}
+/* Stories screen = chats-window page: banner (logo + ⋮) on top, tray under it,
+   then options/settings. Themed (--wa-* only); tighter padding than the sheet. */
+body.wa .ws-bubble-name{width:51px;max-width:51px;text-align:center;margin-inline:auto;flex:0 0 auto;}
+body.wa .ws-screen-banner{display:flex;align-items:center;gap:.6rem;min-height:56px;height:56px;padding:6px 14px;box-sizing:border-box;position:sticky;top:0;z-index:20;background:var(--wa-bg,#0b141a);}
+body.wa .ws-screen-banner .wa-list-logo{height:38px;width:auto;display:block;}
+body.wa .ws-screen-dots{margin-left:auto;background:transparent;border:0;color:var(--wa-text,#e9edef);font-size:1.45rem;line-height:1;width:42px;height:42px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;flex:0 0 auto;}
+body.wa .ws-screen-dots .wa-svg-icon{width:1.45rem;height:1.45rem;display:block;}
+body.wa .ws-screen-dots:hover{background:var(--wa-input,#202c33);}
+body.wa .ws-screen-banner .ws-screen-dots{margin-left:auto;}
+body.wa .ws-settings:has(>.ws-screen-banner){padding:0 14px 20px;}
+body.wa .ws-settings:has(>.ws-screen-banner)>.ws-screen-banner{margin:0 -14px;}
+body.wa .ws-screen-tray{margin:.3rem 0 .85rem;}
+@media(max-width:480px){body.wa .ws-dialog{width:100vw;height:100dvh;max-height:100dvh}body.wa .ws-stage{border-radius:0}}
+/* Stories PAGE (screen/settings panes) runs non-modal and ends above the
+   bottom navbar, so Chats/Stories/Characters/Settings stays visible+tappable. */
+@media(max-width:699px){body.wa .ws-dialog.ws-dialog-screen{height:calc(100dvh - 64px - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 64px - env(safe-area-inset-bottom,0px));margin:0 auto calc(64px + env(safe-area-inset-bottom,0px));}}
+@keyframes wsDialogIn{from{opacity:0;transform:scale(.985);}to{opacity:1;transform:none;}}
+body.wa .ws-dialog{animation:wsDialogIn .16s cubic-bezier(.22,1,.36,1);}
+@media(prefers-reduced-motion:reduce){body.wa .ws-dialog{animation:none!important;}}
+
+/* Story image test window: preview description + image before posting.
+   Themed (--wa-* only); shares the stories dialog entrance motion. */
+body.wa .ws-test-dialog{border:0;padding:0;margin:auto;background:var(--wa-bg,#0b141a);color:var(--wa-text,#e9edef);border-radius:16px;width:min(94vw,400px);max-height:92dvh;box-shadow:0 24px 60px rgba(0,0,0,0.75);outline:none;animation:wsDialogIn .16s cubic-bezier(.22,1,.36,1);}
+body.wa .ws-test-dialog::backdrop{background:rgba(3,7,18,0.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+body.wa .ws-test-body{display:flex;flex-direction:column;gap:10px;padding:14px;max-height:92dvh;overflow-y:auto;box-sizing:border-box;}
+body.wa .ws-test-top{display:flex;align-items:center;gap:10px;}
+body.wa .ws-test-top strong{flex:1;min-width:0;font-size:16px;}
+body.wa .ws-test-imgwrap{display:flex;flex-direction:column;align-items:center;gap:8px;}
+body.wa .ws-test-img{width:min(300px,78vw);aspect-ratio:9/16;object-fit:cover;border-radius:12px;display:block;background:var(--wa-input,#202c33);}
+body.wa .ws-test-status{margin:0;font-size:12px;color:var(--wa-sub,#8696a0);min-height:16px;text-align:center;}
+body.wa .ws-test-label{font-size:12px;font-weight:600;color:var(--wa-sub,#8696a0);}
+body.wa .ws-test-desc{width:100%;min-height:120px;padding:10px;border:1px solid var(--wa-border,#34474f);border-radius:10px;background:var(--wa-input,#202c33);color:var(--wa-text,#e9edef);font:inherit;font-size:14px;box-sizing:border-box;resize:vertical;}
+body.wa .ws-test-prompt{background:var(--wa-input,#202c33);border:1px solid var(--wa-border,#34474f);border-radius:10px;padding:10px;font-size:12px;line-height:1.45;color:var(--wa-sub,#aebac1);white-space:pre-wrap;word-break:break-word;max-height:130px;overflow-y:auto;}
+body.wa .ws-test-caption{margin:0;font-size:14px;line-height:1.45;color:var(--wa-text,#e9edef);}
+body.wa .ws-test-actions{display:flex;gap:8px;flex-wrap:wrap;}
+body.wa .ws-test-actions button{flex:1 1 auto;min-height:44px;padding:10px 12px;font-weight:650;font-size:14px;border-radius:10px;cursor:pointer;background:var(--wa-input,#202c33);color:var(--wa-text,#e9edef);border:1px solid var(--wa-border,#34474f);}
+body.wa .ws-test-actions button:disabled{opacity:.55;cursor:default;}
+body.wa .ws-test-actions .ws-test-post{background:var(--wa-accent,#00a884);border-color:var(--wa-accent,#00a884);color:#fff;}
+@media(prefers-reduced-motion:reduce){body.wa .ws-test-dialog{animation:none!important;}}
+body.wa .ws-settings .ws-test-body{padding:0;max-height:none;overflow:visible;width:100%}
+body.wa .ws-test-back{min-height:36px;padding:8px 12px;border-radius:9px;background:transparent;border:1px solid var(--wa-border,#34474f);color:var(--wa-text,#e9edef);font:inherit;font-size:13px;font-weight:600;cursor:pointer;flex:none}
+body.wa .ws-settings .ws-test-actions .ws-test-retry{background:var(--wa-accent,#00a884);border-color:transparent;color:#fff}
+body.wa .ws-action>span.ws-action-label{display:none!important}
+body.wa .ws-settings .ws-custom-input{min-height:120px}
+body.wa .ws-settings select option{background:var(--wa-input,#202c33);color:var(--wa-text,#e9edef)}
+body.wa .ws-confirm{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(3,7,18,.55);z-index:80;padding:16px}
+body.wa .ws-confirm-card{background:var(--wa-header,#202c33);color:var(--wa-text,#e9edef);border:1px solid var(--wa-border,#34474f);border-radius:14px;padding:16px;width:min(320px,88vw);box-shadow:0 16px 40px rgba(0,0,0,.5);animation:wsDialogIn .16s cubic-bezier(.22,1,.36,1)}
+body.wa .ws-confirm-card p{margin:0 0 14px;font-size:15px;line-height:1.4}
+body.wa .ws-confirm-actions{display:flex;gap:8px}
+body.wa .ws-confirm-actions button{flex:1;min-height:42px;border-radius:10px;font:inherit;font-weight:650;cursor:pointer;background:var(--wa-input,#202c33);color:var(--wa-text,#e9edef);border:1px solid var(--wa-border,#34474f)}
+body.wa .ws-confirm-actions .ws-confirm-yes{background:var(--wa-accent,#00a884);border-color:transparent;color:#fff}
+
+/* Instagram-style comments sheet: slides up over the story, drag handle,
+   full-height sheet with the comment list growing above the input. */
+@keyframes wsPaneIn{from{transform:translateY(36px);opacity:.5;}to{transform:none;opacity:1;}}
+body.wa .ws-pane-comments{height:72%;max-height:72%;animation:wsPaneIn .2s cubic-bezier(.22,1,.36,1);transition:transform .18s ease;}
+body.wa .ws-pane-handle{width:40px;height:4px;border-radius:999px;background:var(--wa-border,#34474f);margin:0 auto 2px;flex:0 0 auto;touch-action:none;cursor:grab;}
+body.wa .ws-pane-comments .ws-comments{flex:1 1 auto;min-height:0;max-height:none;}
+@media(prefers-reduced-motion:reduce){body.wa .ws-pane-comments{animation:none!important;}}
+@media(prefers-reduced-motion:reduce){body.wa .ws-pulse{animation:none}}
+
+.ws-image-worker.ws-image-preview{position:static;width:auto;height:auto;overflow:visible;opacity:1;pointer-events:auto;z-index:auto}.ws-image-preview iframe{display:block;max-width:100%;margin-inline:auto}
+
+@media(min-width:481px){body.wa .ws-dialog{height:min(100dvh,880px);width:auto;aspect-ratio:9/16;max-width:100vw}}
+@media(max-height:390px){body.wa .ws-actions{bottom:12px;gap:5px;flex-direction:row}body.wa .ws-action{width:36px;height:36px}body.wa .ws-action svg{width:15px;height:15px}body.wa .ws-caption{padding-right:14px;padding-bottom:54px;max-height:72%}body.wa .ws-story-head{padding-top:15px}}
+
+/* Like delight: button pop, heart burst from the button, and a big heart on
+   double-tap. Transform/opacity only (compositor-friendly); themed vars. */
+body.wa .ws-action.ws-liked{color:#ff3040}
+body.wa .ws-action.ws-like-pop{animation:wsLikePop .38s cubic-bezier(.22,1.4,.36,1)}
+@keyframes wsLikePop{0%{transform:scale(1)}35%{transform:scale(1.18) rotate(-5deg)}65%{transform:scale(.93) rotate(2deg)}100%{transform:scale(1) rotate(0)}}
+body.wa .ws-heart-burst{position:absolute;width:0;height:0;z-index:30;pointer-events:none}
+body.wa .ws-heart-p{position:absolute;left:-7px;top:-7px;width:14px;height:14px;opacity:0;color:#ff3040;animation:wsHeartFly .72s cubic-bezier(.17,.67,.35,1) forwards}
+body.wa .ws-heart-p:nth-child(even){color:#ff5964;width:10px;height:10px;left:-5px;top:-5px}
+body.wa .ws-heart-p svg,body.wa .ws-heart-big svg{width:100%;height:100%;display:block;fill:currentColor}
+@keyframes wsHeartFly{0%{opacity:0;transform:translate(0,0) scale(.4) rotate(0deg)}18%{opacity:1}100%{opacity:0;transform:translate(var(--dx,0px),var(--dy,-24px)) scale(1) rotate(var(--rot,0deg))}}
+body.wa .ws-heart-big{position:absolute;z-index:31;width:84px;height:84px;margin:-42px 0 0 -42px;pointer-events:none;color:#ff3040;opacity:0;animation:wsHeartBig .85s cubic-bezier(.22,1,.36,1) forwards;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45))}
+@keyframes wsHeartBig{0%{opacity:0;transform:scale(.3) rotate(-8deg)}22%{opacity:1;transform:scale(1.12) rotate(3deg)}38%{transform:scale(.98) rotate(0deg)}70%{opacity:1}100%{opacity:0;transform:scale(1.05) translateY(-14px)}}
+@media(prefers-reduced-motion:reduce){body.wa .ws-action.ws-like-pop,body.wa .ws-heart-p,body.wa .ws-heart-big{animation:none!important}}

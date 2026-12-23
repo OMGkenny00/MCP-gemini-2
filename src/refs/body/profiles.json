@@ -1,0 +1,44 @@
+{
+ "note": "Body-part verification profiles (PASS9). The pose checker (MediaPipe PoseLandmarker Lite, 33 landmarks) compares detected skeletons against these expectations per shot type. Landmark indices: nose 0, eyes 2/5, shoulders 11/12, elbows 13/14, wrists 15/16, hips 23/24, knees 25/26, ankles 27/28.",
+ "profiles": {
+  "full": {
+   "expect": [
+    "head",
+    "torso",
+    "at least one full arm chain (shoulder+elbow+wrist)",
+    "at least one full leg chain (hip+knee+ankle)"
+   ],
+   "hardFailFlags": [
+    "head",
+    "legs",
+    "arms"
+   ],
+   "minHardFlagsToFail": 2
+  },
+  "half": {
+   "expect": [
+    "head",
+    "torso",
+    "at least one arm chain"
+   ],
+   "hardFailFlags": [
+    "head",
+    "arms"
+   ],
+   "minHardFlagsToFail": 2
+  },
+  "closeup": {
+   "expect": [
+    "torso or the framed body part"
+   ],
+   "hardFailFlags": [],
+   "minHardFlagsToFail": 99,
+   "note": "Close crops skip head/limb expectations; the tight-crop prompt rules govern framing."
+  },
+  "skip": {
+   "expect": [],
+   "note": "Lower-waist crops: pose checks skipped entirely."
+  }
+ },
+ "styleFolders": "src/refs/styles/<presetId>/ref1.jpg..ref3.jpg — drop more reference images here (same preset style) and they join the stats centroid automatically. Users can also import references per preset from Image settings (stored on-device)."
+}
